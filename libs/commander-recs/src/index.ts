@@ -29,3 +29,4 @@ export type {
   ThemeSignal,
   ThemeWant,
 } from './lib/types';
+export { upgradeSwaps } from './lib/upgrade-swaps';

@@ -16,6 +16,7 @@
     "data:cards": "tsx --tsconfig tsconfig.json scripts/data/build-card-index.ts",
     "data:meta": "tsx --tsconfig tsconfig.json scripts/data/build-meta.ts",
     "data:combos": "tsx --tsconfig tsconfig.json scripts/data/build-combos.ts",
+    "eval:precons": "tsx --tsconfig tsconfig.json scripts/evals/precon-upgrades.ts",
     "eval:agent": "tsx --tsconfig tsconfig.json scripts/evals/advisor-agent.ts"
   },
   "keywords": [
