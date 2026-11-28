@@ -24,3 +24,27 @@ The [current swap scorer](../../libs/commander-recs/src/lib/upgrade-swaps.ts) ra
 Use two versions of the Hakbal list with the same commander, owned cards and target bracket. In the stock list, ask what would make Thassa’s Oracle win. In a second fixture, include an independently verified way to empty the library, such as a supported Commander Spellbook line. The agent should distinguish an unsupported finisher from a real route to victory, then separately explain whether the player wants that route. For the Pirate deck, evaluate replacing the last board wipe with a counterspell against a version that has another wipe. Include keeping the deck as-is among the choices. Both failures come from the [precon benchmark](../evals/precon-upgrades.md).
 
 Compare the existing agent, an agent prompted with the rubric, and that same prompted agent with access to computed before-and-after evidence. Hold the model, decklists, card pool, collection and requested goal fixed. Have a Magic player review answers blind for three things: whether the claimed line works, whether the lost role is identified, and whether the advice respects the target experience. Also record whether the recommended swap actually changes between paired lists. Exact agreement with a guide stays a secondary measure. Test on an unseen commander before generalizing. These are proposed experiments; the existing benchmark measures the starting scorer.
+
+## Draw consistency benchmark
+
+The paired fixtures above now have a [runnable draw evaluator](../../scripts/evals/strategy-draws.py). Run `python3 scripts/evals/strategy-draws.py` from the repo root. It uses the same sampled library positions for each version, so a swap only affects trials that see a changed slot. Each run also computes the exact probability by counting hands without replacement. The defaults are 10,000 trials, seed 13, a seven-card keep and one natural draw per turn in multiplayer Commander. The commander starts outside the library. Set `--turn 0` for opening hands. Mulligans, mana, extra draws, tutors, spells and opponents are outside this model.
+
+| Question by the turn-six draw (13 cards seen) | Before, exact | After, exact |
+| --- | ---: | ---: |
+| Hakbal with Oracle already added. Does replacing Coralhelm Commander with Leveler put both combo pieces among the cards seen? | 0% | 1.61% |
+| Stock Ahoy Mateys. Does replacing Blood Money with Counterspell leave access to at least one of Blood Money, Evacuation or Blasphemous Act? | 34.75% | 24.65% |
+| Same swap after replacing Evacuation and Blasphemous Act. Can the deck still draw one of those resets? | 13.13% | 0% |
+
+The Oracle pair needs both cards in hand and seven mana, including two blue, for the documented sequence. Its draw rate measures one prerequisite. For Pirates, the measured loss changes with the other 98 cards even though the proposed exchange stays the same. An agent evaluation should ask the model to explain that difference and how a counterspell would play differently against an established board. The model comparison and blind player review above remain open. [Spellbook sequence](https://commanderspellbook.com/combo/1068-1295/)
+
+To evaluate a different exchange, supply a text file with the 99 main-deck cards, one quantity and exact card name per line. Each `--need` lists alternatives; repeating it requires at least one card from every group. The caller defines roles and supplies a legal deck and swaps.
+
+```bash
+python3 scripts/evals/strategy-draws.py --deck pirates.txt \
+  --swap 'Blood Money' Counterspell \
+  --need 'Blood Money' Evacuation 'Blasphemous Act' --turn 6
+```
+
+## Full matches
+
+Forge documents command-line AI self-play with several Commander decks. Its maintainers describe the pilot as stronger with aggressive and midrange decks and weaker with combos. A useful pilot experiment would run stock and upgraded lists against the same three opponents, rotate seats, record the Forge version and decklists, and inspect game logs for whether the AI attempted the intended line when it could. Report completed games and timeouts separately. Treat match outcomes as evidence about those decks, opponents and pilots. Player review still matters for politics and the desired table experience. Only the draw benchmark has been run here. [Forge AI simulation documentation](https://github.com/Card-Forge/forge/wiki/AI/37a81017a9a355dc5e5d57a9b0b9d5896c065186)
