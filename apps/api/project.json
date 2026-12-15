@@ -32,6 +32,7 @@
       }
     },
     "test": {
+      "inputs": ["default", "^production", "{workspaceRoot}/scripts/data/refresh-cards.ts"],
       "executor": "@nx/vitest:test",
       "outputs": [
         "{workspaceRoot}/coverage/apps/api"
@@ -42,9 +43,10 @@
       }
     },
     "typecheck": {
+      "inputs": ["default", "^default", "{workspaceRoot}/scripts/data/refresh-cards.ts", "{workspaceRoot}/scripts/data/tsconfig.refresh.json"],
       "executor": "nx:run-commands",
       "options": {
-        "command": "tsc --noEmit -p apps/api/tsconfig.app.json && tsc --noEmit -p apps/api/tsconfig.spec.json"
+        "command": "tsc --noEmit -p apps/api/tsconfig.app.json && tsc --noEmit -p apps/api/tsconfig.spec.json && tsc --noEmit -p scripts/data/tsconfig.refresh.json"
       }
     }
   },

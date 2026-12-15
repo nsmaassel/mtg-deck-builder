@@ -33,25 +33,27 @@ describe('reviewed Commander update', () => {
     later.cardsUpdatedAt = '2026-12-15T10:00:00Z';
     expect(reconcile(later)).toEqual([]);
     later.cards.find(c => c.o === unbanned[0])!.f = 0;
-    expect(() => reconcile(later)).toThrow();
+    expect(() => reconcile(later)).toThrow('Review Commander rules');
     const file = snapshot();
     file.cards.push({ ...file.cards[0]!, o: 'unexpected' });
-    expect(() => reconcile(file)).toThrow();
+    expect(() => reconcile(file)).toThrow('Review Commander rules');
     const missing = snapshot();
     missing.cards.pop();
-    expect(() => reconcile(missing)).toThrow();
+    expect(() => reconcile(missing)).toThrow('Missing rule control');
   });
 
   it('rejects duplicate IDs, older source data and unexplained bans across formats', () => {
     const previous = snapshot();
     const file = snapshot();
     file.cards.push(file.cards[0]!);
-    expect(() => reconcile(file, previous)).toThrow();
+    expect(() => reconcile(file, previous)).toThrow('Duplicate Oracle ID');
     file.cards.pop();
     file.cards[0]!.b = 2;
-    expect(() => reconcile(file, previous)).toThrow();
+    expect(() => reconcile(file, previous)).toThrow('Review format legality');
     file.cards[0]!.b = 0;
+    delete previous.cardsUpdatedAt;
+    expect(() => reconcile(file, previous)).toThrow('Undated previous');
     previous.cardsUpdatedAt = '2026-12-15T10:00:00Z';
-    expect(() => reconcile(file, previous)).toThrow();
+    expect(() => reconcile(file, previous)).toThrow('Source timestamp regressed');
   });
 });

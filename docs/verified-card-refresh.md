@@ -30,3 +30,17 @@ pnpm data:refresh --rollback "$PREVIOUS_SHA256" --publish
 ```
 
 Rollback bypasses the ordinary age comparison, checks the digest and current Commander controls and runs the same API probes. Only select a previously verified snapshot. A held update stays unresolved after rollback.
+
+## Review an unexpected legality change
+
+A format hold prints the entire change set keyed by Oracle ID. Each array contains legal, banned and restricted masks in that order, with bits ordered by the file's formats list. An empty before array denotes a new card. Check every change against the official effective rulings or set releases. Keep the exact candidate file during review.
+
+Only after independent verification, use the receipt's `review` value (current SHA-256, colon, raw candidate SHA-256) for this one publication.
+
+```sh
+pnpm data:refresh --candidate .cache/candidate.json.gz --accept-legality "$REVIEWED_PAIR" --publish
+```
+
+This is an explicit operator action. Never automatically feed a hold back as approval. A changed input or baseline invalidates the pair. Acceptance covers format drift only. It cannot override coverage, missing cards, freshness, the reviewed Commander controls or API probes. Publication sets the baseline for subsequent comparisons.
+
+The previous digest identifies the replaced bytes. A pre-December 14 or undated snapshot may fail current checks and cannot be assumed recoverable. Preview a known-good recovery file before the first cutover. If the active file is truncated, roll back from an independently verified digest in the snapshot store. Rollback neither parses nor archives the damaged target. A candidate refresh intentionally refuses an undated or unreadable baseline.

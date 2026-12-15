@@ -82,8 +82,21 @@ export const gameChangers = [
 const commander = 1 << FORMATS.indexOf('commander');
 const knownStale = Date.parse('2026-12-14T10:06:26.010Z');
 
+export function checkCoverage(file: CardIndexFile) {
+  if (file.cards.length < 30000 || file.tags.length < 1000
+    || file.cards.filter(c => c.g?.length).length < 25000
+    || file.cards.filter(c => typeof c.x === 'string' && c.x.trim()).length < 25000
+    || new Set(file.cards.map(c => c.t)).size < 2000) throw new Error('Incomplete bulk data');
+}
+
+export class LegalityHold extends Error {
+  constructor(readonly changes: { id: string; before: number[]; after: number[] }[]) {
+    super('Review format legality');
+  }
+}
+
 /** Apply the reviewed exception to this one known bulk release, never a future re-ban. */
-export function reconcile(file: CardIndexFile, previous?: CardIndexFile): string[] {
+export function reconcile(file: CardIndexFile, previous?: CardIndexFile, accepted = false): string[] {
   const release = Date.parse(file.cardsUpdatedAt ?? '');
   const tags = Date.parse(file.tagsUpdatedAt ?? '');
   if (file.version !== 1 || JSON.stringify(file.formats) !== JSON.stringify(FORMATS)
@@ -91,6 +104,8 @@ export function reconcile(file: CardIndexFile, previous?: CardIndexFile): string
     || !Number.isFinite(Date.parse(file.builtAt)) || !file.tags.length) {
     throw new Error('Unsupported or undated card snapshot');
   }
+  if (previous && (!Number.isFinite(Date.parse(previous.cardsUpdatedAt ?? ''))
+    || !Number.isFinite(Date.parse(previous.tagsUpdatedAt ?? '')))) throw new Error('Undated previous snapshot');
   if (previous && (release < Date.parse(previous.cardsUpdatedAt ?? '')
     || tags < Date.parse(previous.tagsUpdatedAt ?? ''))) throw new Error('Source timestamp regressed');
 
@@ -126,11 +141,18 @@ export function reconcile(file: CardIndexFile, previous?: CardIndexFile): string
   // including lifted bans outside the two specifically approved above.
   const prior = new Map(previous?.cards.map(c => [c.o, c]));
   for (const id of prior.keys()) if (!cards.has(id)) throw new Error('Missing previous card: ' + id);
+  const changes: LegalityHold['changes'] = [];
   if (previous) for (const c of file.cards) {
     const old = prior.get(c.o);
     const allowed = unbanned.includes(c.o) ? commander : 0;
     if (((old?.b ?? 0) & ~allowed) !== (c.b ?? 0) || (old?.r ?? 0) !== (c.r ?? 0)
-      || (old && ((old.l ^ c.l) & ~allowed))) throw new Error('Review format legality: ' + c.o);
+      || (old && ((old.l ^ c.l) & ~allowed))) {
+      changes.push({
+        id: c.o, before: old ? [old.l, old.b ?? 0, old.r ?? 0] : [],
+        after: [c.l, c.b ?? 0, c.r ?? 0],
+      });
+    }
   }
+  if (changes.length && !accepted) throw new LegalityHold(changes);
   return corrections;
 }

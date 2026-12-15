@@ -7,12 +7,13 @@ import { gzipSync, gunzipSync } from 'node:zlib';
 import { loadAdvisorData } from '@mtg/deck-advisor/node';
 import type { CardIndexFile } from '@mtg/card-index';
 import { DEFAULT_CARD_INDEX_PATH } from '@mtg/card-index/node';
-import { reconcile } from '../../libs/card-index/src/lib/refresh';
+import { checkCoverage, LegalityHold, reconcile } from '../../libs/card-index/src/lib/refresh';
 import { buildApp } from '../../apps/api/src/app';
 
 const sha = (data: Buffer) => createHash('sha256').update(data).digest('hex');
 const decode = (data: Buffer): CardIndexFile => JSON.parse(gunzipSync(data).toString());
 const { values } = parseArgs({ options: {
+  'accept-legality': { type: 'string' },
   candidate: { type: 'string' }, out: { type: 'string' }, publish: { type: 'boolean' },
   rollback: { type: 'string' }, verify: { type: 'string' },
 } });
@@ -52,6 +53,8 @@ async function refresh() {
   if (!target.endsWith('.gz') || [values.candidate, values.rollback, values.verify].filter(Boolean).length !== 1) {
     throw new Error('Choose one of --candidate FILE, --rollback SHA256 or --verify API_ORIGIN');
   }
+  const acceptance = values['accept-legality'];
+  if (acceptance !== undefined && !values.candidate) throw new Error('Acceptance requires a candidate');
   if (values.verify) {
     const expected = sha(readFileSync(target));
     const response = await fetch(new URL('/api/card-data', values.verify), { signal: AbortSignal.timeout(10000), redirect: 'error' });
@@ -66,18 +69,29 @@ async function refresh() {
   mkdirSync(lock);
   try {
     const prior = existsSync(target) ? readFileSync(target) : undefined;
-    const previous = prior && decode(prior);
+    const old = prior && sha(prior);
     let bytes: Buffer;
     let corrections: string[] = [];
     if (values.rollback) {
       if (!/^[0-9a-f]{64}$/.test(values.rollback)) throw new Error('Invalid rollback digest');
       bytes = readFileSync(artifact(values.rollback));
       if (sha(bytes) !== values.rollback) throw new Error('Damaged rollback snapshot');
-      if (reconcile(decode(bytes)).length) throw new Error('Rollback snapshot needs corrections');
+      const restored = decode(bytes);
+      checkCoverage(restored);
+      if (reconcile(restored).length) throw new Error('Rollback snapshot needs corrections');
     } else {
-      const candidate = decode(readFileSync(values.candidate!));
-      if (candidate.cards.length < 30000 || candidate.tags.length < 1000) throw new Error('Incomplete bulk data');
-      corrections = reconcile(candidate, previous);
+      const previous = prior && decode(prior);
+      const raw = readFileSync(values.candidate!);
+      const candidate = decode(raw);
+      checkCoverage(candidate);
+      const review = old && old + ':' + sha(raw);
+      if (acceptance !== undefined && acceptance !== review) throw new Error('Review digest mismatch');
+      try {
+        corrections = reconcile(candidate, previous, acceptance !== undefined);
+      } catch (error) {
+        if (error instanceof LegalityHold) Object.assign(error, { review });
+        throw error;
+      }
       const age = Date.now() - Date.parse(candidate.cardsUpdatedAt!);
       if (values.publish && (age > 36 * 3600000 || age < 0)) throw new Error('Review source freshness');
       // Scryfall can serve the same release on successive days. Ignore build time alone.
@@ -88,10 +102,10 @@ async function refresh() {
     mkdirSync(store, { recursive: true });
     const path = save(bytes);
     await probe(path, digest);
-    const old = prior && sha(prior);
     const changed = old !== digest;
     if (changed && values.publish) {
-      if (prior) save(prior);
+      // Recovery must work even if the current file is corrupt. Never archive it on rollback.
+      if (prior && !values.rollback) save(prior);
       const current = existsSync(target) ? sha(readFileSync(target)) : undefined;
       if (current !== old) throw new Error('Active file changed during validation');
       writeFileSync(target + '.next', bytes);
@@ -99,12 +113,12 @@ async function refresh() {
     }
     console.log(JSON.stringify({
       status: !changed ? 'unchanged' : values.publish ? 'published' : 'preview',
-      sha256: digest, previous: old, corrections, cardsUpdatedAt: decode(bytes).cardsUpdatedAt,
+      sha256: digest, previous: old, acceptance, corrections, cardsUpdatedAt: decode(bytes).cardsUpdatedAt,
     }));
   } finally { rmdirSync(lock); }
 }
 
 refresh().catch(error => {
-  console.error(JSON.stringify({ status: 'held', reason: error.message }));
+  console.error(JSON.stringify({ status: 'held', reason: error.message, review: error.review, changes: error.changes }));
   process.exitCode = 1;
 });
