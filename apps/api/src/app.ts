@@ -1,3 +1,4 @@
+import { loadedChecksum } from '@mtg/card-index/node';
 import Fastify, { type FastifyReply } from 'fastify';
 import { collectionRoutes } from './routes/collection';
 import { commanderRoutes } from './routes/commanders';
@@ -102,6 +103,13 @@ export function buildApp(options: AppOptions = {}) {
   app.get('/health', async () => ({ status: 'ok', version: '1.0.0' }));
 
   const index = options.advisor?.index ?? null;
+  app.get('/api/card-data', async (_request, reply) => {
+    if (!index) return reply.status(503).send({ error: 'Card index unavailable' });
+    return reply.header('Cache-Control', 'no-store').send({
+      sha256: loadedChecksum(index) ?? null, cardsUpdatedAt: index.cardsUpdatedAt,
+      builtAt: index.builtAt, cards: index.size,
+    });
+  });
   app.register(collectionRoutes);
   app.register(commanderRoutes, { index });
   app.register(deckRoutes, { index, combos: options.advisor?.combos ?? null, chatBudget: options.chatBudget ?? null });

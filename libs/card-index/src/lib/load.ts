@@ -1,8 +1,16 @@
+import { createHash } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { gunzipSync } from 'node:zlib';
 import { CardIndex } from './card-index';
 import type { CardIndexFile } from './types';
+
+const checksums = new WeakMap<CardIndex, string>();
+
+/** Identifies the bytes actually read at startup even after an atomic file replacement. */
+export function loadedChecksum(index: CardIndex): string | undefined {
+  return checksums.get(index);
+}
 
 export const DEFAULT_CARD_INDEX_PATH = 'data/generated/card-index.json.gz';
 
@@ -24,5 +32,7 @@ export function loadCardIndex(path = process.env['CARD_INDEX_PATH'] ?? DEFAULT_C
   if (!existsSync(absolute)) throw new CardIndexMissingError(absolute);
   const raw = readFileSync(absolute);
   const json = absolute.endsWith('.gz') ? gunzipSync(raw).toString('utf8') : raw.toString('utf8');
-  return new CardIndex(JSON.parse(json) as CardIndexFile, { disabledTags: disabledTagsFromEnv() });
+  const index = new CardIndex(JSON.parse(json) as CardIndexFile, { disabledTags: disabledTagsFromEnv() });
+  checksums.set(index, createHash('sha256').update(raw).digest('hex'));
+  return index;
 }

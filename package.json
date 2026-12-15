@@ -14,6 +14,7 @@
     "typecheck": "nx run-many --target=typecheck --all",
     "data": "pnpm data:cards && pnpm data:meta && pnpm data:combos",
     "data:cards": "tsx --tsconfig tsconfig.json scripts/data/build-card-index.ts",
+    "data:refresh": "tsx --tsconfig tsconfig.json scripts/data/refresh-cards.ts",
     "data:meta": "tsx --tsconfig tsconfig.json scripts/data/build-meta.ts",
     "data:combos": "tsx --tsconfig tsconfig.json scripts/data/build-combos.ts",
     "eval:precons": "tsx --tsconfig tsconfig.json scripts/evals/precon-upgrades.ts",
