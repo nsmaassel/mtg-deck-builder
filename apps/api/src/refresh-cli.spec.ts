@@ -57,7 +57,7 @@ it('publishes, recovers a truncated target, respects the lock and binds review t
     expect(held.status).toBe(1);
     expect(held.stderr).toContain('Review format legality');
     expect(sha(readFileSync(active))).toBe(good);
-    const review = JSON.parse(held.stderr).review;
+    const review = JSON.parse(held.stderr.trim().split('\n').at(-1)!).review;
     expect(review).toBe(good + ':' + sha(readFileSync(candidate)));
     expect(run('--candidate', candidate, '--accept-legality', good + ':' + good).status).toBe(1);
     const approved = run('--candidate', candidate, '--accept-legality', review);
