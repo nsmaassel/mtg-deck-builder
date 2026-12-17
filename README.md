@@ -153,26 +153,28 @@ A deck sits in the highest bracket any one reason puts it in. Each reason is eit
 | Bracket | Label | Rule of the published brackets | Our estimate |
 |---------|-------|--------------------------------|--------------|
 | 1 | Exhibition | | Spells averaging under 24 for how widely played they are |
-| 2 | Core | | Spells averaging 24–39; one extra-turn card; a slow or minor two-card combo |
-| 3 | Upgraded | 1–3 Game Changers; a two-card combo (Commander Spellbook's Bracket 3) | 2+ cheap tutors, or spells averaging 40+ |
-| 4 | Optimized | 4+ Game Changers; mass land denial; a fast two-card combo (Commander Spellbook's Bracket 4) | 2+ extra-turn cards; 2+ Game Changers with 2+ cheap tutors or a very low curve |
-| 5 | cEDH | | 8+ Game Changers, or Game Changers or combos with cheap tutors and an average mana value near 2 |
+| 2 | Battlecruiser | | Spells averaging 24–39; a slow or minor two-card combo |
+| 3 | Clash | 1–3 Game Changers, none of them permanent fast mana | 2+ cheap tutors, or spells averaging 40+ |
+| 4 | High-Power | 4–6 Game Changers; 1–3 of them permanent fast mana; a two-card combo | 2+ extra-turn cards; 2+ Game Changers with 2+ cheap tutors or a very low curve |
+| 5 | Unlimited | 7+ Game Changers; 4+ permanent fast mana; mass land denial | Game Changers or combos with cheap tutors and an average mana value near 2 |
 
-Nothing in the assessment is a list kept in this repository:
+These are the brackets as [Wizards changed them on December 14, 2026](https://magic.wizards.com/en/news/announcements/commander-brackets-beta-update-december-14-2026). They describe what players can expect unless a table agrees otherwise. A list cannot show intent or how many turns a deck needs, so a combo that is there by accident, and how many extra turns are the plan, are for the player to judge.
+
+One list is kept in this repository, the twelve permanent fast-mana cards (`libs/power-level/src/lib/fast-mana.ts`), because Scryfall flags Game Changers without their category. Review it whenever Wizards changes the Game Changers list. Everything else comes from data:
 
 | Signal | Where it comes from |
 |--------|---------------------|
 | Game Changers | Scryfall's `game_changer` flag on each card, so the list is as current as the card index |
 | Mass land denial, extra turns | Scryfall Tagger's `mass-land-denial` and `extra-turn` tags (planeswalkers left out) |
 | Cheap tutors | Tagger's `tutor-card` tag at mana value 2 or less. The brackets stopped limiting tutors in October 2025; this is estimate only |
-| Two-card combos, and which bracket each belongs in | Commander Spellbook's bulk data and the bracket tag it gives every combo, read locally (`libs/combos`). The commander does not count as one of the two cards |
+| Two-card combos, and which are more than a minor loop | Commander Spellbook's bulk data and the tag it gives every combo, read locally (`libs/combos`). Speed no longer matters: any two-card combo it does not call minor means Bracket 4. The commander does not count as one of the two cards |
 | "Spells averaging N" | Mean popularity of the deck's nonland cards, out of 100, from Scryfall's EDHREC rank |
 
 The app shows all of this under "How brackets are worked out" below a deck's bracket, with links to Wizards' articles and to each source. The text and the numbers in it come from the API (`bracketMethod` in `libs/power-level`), which prints the same constants the assessment runs on.
 
-**Checked against real decks.** No public set of decks labelled with a bracket exists. The closest thing is Wizards' own preconstructed Commander decks, which they built as the Bracket 2 baseline. `scripts/eval-brackets.ts` rates all of them from MTGJSON's decklists (186 decks, 2011–2026): 117 land in Bracket 2, 39 in Bracket 1 (mostly decks from before 2020, and brand-new ones whose cards have no play data yet), and every one of the 30 above Bracket 2 is there for something in the box: a Game Changer, a combo or land denial. The line between Brackets 1 and 2 was set on this run. The script can also ask Commander Spellbook's open bracket estimator about the same lists: on the 40 newest decks, every deck they place in Bracket 3 we place in 3, and every deck they place below it we place below it. Twelve of the decks are pinned as test fixtures (`libs/power-level/src/lib/__fixtures__/precons.json`).
+**Checked against real decks.** No public set of decks labelled with a bracket exists. The closest thing is Wizards' own preconstructed Commander decks, which they built as the Bracket 2 baseline until October 2025. `scripts/eval-brackets.ts` rates all of them from MTGJSON's decklists (186 decks, 2011–2026, card data of December 16, 2026): 39 land in Bracket 1 (mostly decks from before 2020, and brand-new ones whose cards have no play data yet), 117 in Bracket 2, 17 in Bracket 3, 9 in Bracket 4 and 4 in Bracket 5. Every one above Bracket 2 is there for something in the box: a Game Changer, a two-card combo or, for the four at Bracket 5, land denial. The December 2026 rules moved 14 decks: nine with a slow two-card combo from 3 to 4, the four with land denial from 4 to 5, and one with a single extra-turn card from 2 to 1. The line between Brackets 1 and 2 was set on an earlier run. The script can also ask Commander Spellbook's open bracket estimator about the same lists. Twelve of the decks are pinned as test fixtures (`libs/power-level/src/lib/__fixtures__/precons.json`).
 
-**Building to a bracket.** With a target, the build changes one card at a time until the assessment above agrees with it (`buildDeckForBracket` in `libs/deck-builder`). To come down it leaves out a land-denial card, a piece of a combo, a Game Changer, a cheap tutor or an extra-turn card, whichever lowers the bracket; when nothing of that kind is left and the deck is still too strong on widely played cards alone, staples give way to cards fewer decks play, the ones that do nothing for the commander first. To go up it puts in Game Changers and cheap tutors the build may use (owned ones in an owned-only build). It never goes above the target, and it says so when it cannot get there. The bracket is this project's reading of the signals in the table, not a ruling: a pod's own sense of a deck still decides.
+**Building to a bracket.** With a target, the build changes one card at a time until the assessment above agrees with it (`buildDeckForBracket` in `libs/deck-builder`). To come down it leaves out a land-denial card, a piece of a combo, a Game Changer (permanent fast mana first), a cheap tutor or an extra-turn card, whichever lowers the bracket; when nothing of that kind is left and the deck is still too strong on widely played cards alone, staples give way to cards fewer decks play, the ones that do nothing for the commander first. To go up it puts in Game Changers and cheap tutors the build may use (owned ones in an owned-only build). It never goes above the target, and it says so when it cannot get there. The bracket is this project's reading of the signals in the table, not a ruling: a pod's own sense of a deck still decides.
 
 Swap suggestions rank alternatives by a blend of popularity and synergy. The candidates are this commander's own recommendations that did not make the deck, so colour identity is correct by construction.
 
@@ -363,8 +365,8 @@ The API keeps nothing between requests. The collection lives in the browser and 
   powerLevel: {
     bracket: 1|2|3|4|5,
     score: number,            // 1–10
-    label: 'Exhibition'|'Core'|'Upgraded'|'Optimized'|'cEDH',
-    signals: { gameChangers: string[], tutors: string[], massLandDenial: string[], extraTurns: string[], twoCardComboCount: number, avgCmc: number, ... },
+    label: 'Exhibition'|'Battlecruiser'|'Clash'|'High-Power'|'Unlimited',
+    signals: { gameChangers: string[], permanentFastMana: string[], tutors: string[], massLandDenial: string[], extraTurns: string[], twoCardComboCount: number, avgCmc: number, ... },
     explanation: string[],
     findings: Array<{ basis: 'rule'|'estimate', bracket, text }>,   // the same reasons, each marked as a published rule or our estimate
     targetSuggestions?: Array<{

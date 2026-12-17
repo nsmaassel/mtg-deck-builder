@@ -37,7 +37,7 @@ export type CollectionParseResult = {
 
 export type BuildMode = 'prefer-owned' | 'owned-only' | 'budget';
 export type Bracket = 1 | 2 | 3 | 4 | 5;
-export type BracketLabel = 'Exhibition' | 'Core' | 'Upgraded' | 'Optimized' | 'cEDH';
+export type BracketLabel = 'Exhibition' | 'Battlecruiser' | 'Clash' | 'High-Power' | 'Unlimited';
 
 export type Reference = { name: string; url: string };
 
@@ -109,6 +109,7 @@ export type BuildDeckResult = {
     label: BracketLabel;
     signals: {
       gameChangers: string[];
+      permanentFastMana?: string[];
       tutors: string[];
       massLandDenial: string[];
       extraTurns: string[];

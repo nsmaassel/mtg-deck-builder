@@ -1,10 +1,11 @@
 import { describe, it, expect } from 'vitest';
 import { assessPowerLevel, ESTIMATE } from './analyzer';
+import { PERMANENT_FAST_MANA } from './fast-mana';
 import { bracketMethod } from './method';
 import type { DeckList, DeckAnalysis } from '@mtg/deck-builder';
 
 /** Cards these tests treat as Game Changers. Real decks carry the flag from Scryfall's card data. */
-const GAME_CHANGERS = new Set(["jeweled lotus", "mana crypt", "thassa's oracle", "demonic consultation", "dockside extortionist", "demonic tutor", "vampiric tutor", "fierce guardianship", "rhystic study", "smothering tithe", "cyclonic rift", "force of will", "mana drain"]);
+const GAME_CHANGERS = new Set(["jeweled lotus", "mana crypt", "thassa's oracle", "demonic consultation", "dockside extortionist", "demonic tutor", "vampiric tutor", "fierce guardianship", "rhystic study", "smothering tithe", "cyclonic rift", "force of will", "mana drain", "mox opal", "mox amber", "chrome mox", "mana vault"]);
 
 /** What these tests' cards do that the brackets single out. Real decks carry it from Scryfall's Tagger tags. */
 const TRAITS: Record<string, Array<'tutor' | 'mass-land-denial' | 'extra-turn'>> = {
@@ -83,7 +84,7 @@ describe('assessPowerLevel', () => {
     const analysis = makeAnalysis(3.0, 34);
     const result = assessPowerLevel(deck, analysis);
     expect(result.bracket).toBe(2);
-    expect(result.label).toBe('Core');
+    expect(result.label).toBe('Battlecruiser');
   });
 
   it('returns Bracket 3 for a deck of widely played spells, and says what it went by', () => {
@@ -101,7 +102,7 @@ describe('assessPowerLevel', () => {
     expect(assessPowerLevel(deck, { ...makeAnalysis(3.0, 45), topPicksCoveragePercent: 0 }).bracket).toBe(3);
   });
 
-  it('takes the combos it is handed, at the bracket Commander Spellbook gives each', () => {
+  it('takes the combos it is handed, and rules any real two-card combo out of Brackets 1 to 3, however slow', () => {
     const combo = { id: 'c1', uses: ['Dramatic Reversal', 'Isochron Scepter'], cardCount: 2, produces: ['Infinite mana'] };
     const three = { id: 'c2', uses: ['A', 'B', 'C'], cardCount: 3, produces: ['Infinite tokens'] };
     const casual = makeDeck(['Llanowar Elves', 'Rampant Growth', 'Farseek']);
@@ -110,10 +111,13 @@ describe('assessPowerLevel', () => {
     expect(without).toMatchObject({ bracket: 1, signals: { twoCardComboCount: 0, combos: [] } });
 
     const withCombo = assessPowerLevel(casual, makeAnalysis(3.0, 20), undefined, undefined, [combo, three]);
-    expect(withCombo).toMatchObject({ bracket: 3, signals: { twoCardComboCount: 1 } });
+    expect(withCombo).toMatchObject({ bracket: 4, signals: { twoCardComboCount: 1 } });
     expect(withCombo.signals.combos).toHaveLength(2);
 
-    // A fast combo is Bracket 4 by itself; one that no bracket rules out does not count at all.
+    const slow = assessPowerLevel(casual, makeAnalysis(3.0, 20), undefined, undefined, [{ ...combo, bracket: 3 }]);
+    expect(slow.findings[0]).toMatchObject({ basis: 'rule', bracket: 4 });
+
+    // A loop that wins nothing does not count at all.
     const fast = assessPowerLevel(casual, makeAnalysis(3.0, 20), undefined, undefined, [{ ...combo, bracket: 4 }]);
     expect(fast.bracket).toBe(4);
     expect(fast.findings[0]).toMatchObject({ basis: 'rule', bracket: 4 });
@@ -127,7 +131,7 @@ describe('assessPowerLevel', () => {
     const analysis = makeAnalysis(3.0, 50);
     const result = assessPowerLevel(deck, analysis);
     expect(result.bracket).toBe(3);
-    expect(result.label).toBe('Upgraded');
+    expect(result.label).toBe('Clash');
     expect(result.signals.gameChangers).toContain('Rhystic Study');
   });
 
@@ -142,11 +146,11 @@ describe('assessPowerLevel', () => {
     const analysis = makeAnalysis(2.8, 65);
     const result = assessPowerLevel(deck, analysis);
     expect(result.bracket).toBe(4);
-    expect(result.label).toBe('Optimized');
+    expect(result.label).toBe('High-Power');
     expect(result.signals.gameChangers.length).toBeGreaterThanOrEqual(4);
   });
 
-  it('returns Bracket 5 for cEDH-level density', () => {
+  it('returns Bracket 5 for more Game Changers than Bracket 4 allows', () => {
     const deck = makeDeck([
       "Thassa's Oracle",
       'Demonic Consultation',
@@ -162,7 +166,7 @@ describe('assessPowerLevel', () => {
     const analysis = makeAnalysis(1.8, 80);
     const result = assessPowerLevel(deck, analysis);
     expect(result.bracket).toBe(5);
-    expect(result.label).toBe('cEDH');
+    expect(result.label).toBe('Unlimited');
   });
 
   it('includes targetSuggestions when targetBracket differs from actual', () => {
@@ -213,21 +217,21 @@ describe('assessPowerLevel', () => {
     expect(result.signals.tutors).toEqual(['Demonic Tutor', 'Vampiric Tutor']);
   });
 
-  it('puts mass land denial in Bracket 4 as a rule of the brackets', () => {
+  it('puts mass land denial in Bracket 5 as a rule of the brackets', () => {
     const result = assessPowerLevel(makeDeck(['Armageddon']), makeAnalysis(3, 20));
-    expect(result.bracket).toBe(4);
+    expect(result.bracket).toBe(5);
     expect(result.signals.massLandDenial).toEqual(['Armageddon']);
-    expect(result.findings[0]).toMatchObject({ basis: 'rule', bracket: 4 });
+    expect(result.findings[0]).toMatchObject({ basis: 'rule', bracket: 5 });
     expect(result.findings[0]!.text).toContain('Armageddon');
   });
 
-  it('reads two extra-turn cards as enough to chain turns, and one as fine from Bracket 2', () => {
+  it('reads more than one extra-turn card as a plan to take several, and one as fine anywhere', () => {
     const one = assessPowerLevel(makeDeck(['Time Warp']), makeAnalysis(3, 20));
-    expect(one.bracket).toBe(2);
+    expect(one.bracket).toBe(1);
 
     const two = assessPowerLevel(makeDeck(['Time Warp', 'Temporal Manipulation']), makeAnalysis(3, 20));
     expect(two.bracket).toBe(4);
-    // How many cards make a chain is our reading, not a published number.
+    // The rule is about intent, which a list cannot show, so this stays an estimate.
     expect(two.findings[0]).toMatchObject({ basis: 'estimate', bracket: 4 });
   });
 
@@ -235,7 +239,7 @@ describe('assessPowerLevel', () => {
     const casual = makeDeck(['Llanowar Elves']);
     const line = { id: 'c3', uses: ['Test Commander', 'A', 'B'], cardCount: 3, produces: ['Infinite tokens'], bracket: 3 as const };
     const withCommander = assessPowerLevel(casual, makeAnalysis(3, 20), undefined, undefined, [{ ...line, besidesCommander: 2 }]);
-    expect(withCommander).toMatchObject({ bracket: 3, signals: { twoCardComboCount: 1 } });
+    expect(withCommander).toMatchObject({ bracket: 4, signals: { twoCardComboCount: 1 } });
     const threeCards = assessPowerLevel(casual, makeAnalysis(3, 20), undefined, undefined, [line]);
     expect(threeCards).toMatchObject({ bracket: 1, signals: { twoCardComboCount: 0 } });
   });
@@ -245,6 +249,56 @@ describe('assessPowerLevel', () => {
     const result = assessPowerLevel(makeDeck(['Llanowar Elves']), makeAnalysis(3, 20), undefined, undefined, [combo]);
     expect(result.bracket).toBe(2);
     expect(result.findings[0]).toMatchObject({ basis: 'estimate', bracket: 2 });
+  });
+
+  it.each([
+    [3, 3], [4, 4], [6, 4], [7, 5],
+  ])('%i Game Changers without fast mana are Bracket %i by rule', (count, bracket) => {
+    const cards = ['Rhystic Study', 'Smothering Tithe', 'Cyclonic Rift', 'Fierce Guardianship', 'Force of Will', 'Mana Drain', "Thassa's Oracle"];
+    const result = assessPowerLevel(makeDeck(cards.slice(0, count)), makeAnalysis(3, 30));
+    expect(result.bracket).toBe(bracket);
+    expect(result.findings[0]).toMatchObject({ basis: 'rule', bracket });
+    expect(result.signals.permanentFastMana).toEqual([]);
+  });
+
+  it.each([
+    [1, 4], [3, 4], [4, 5],
+  ])('%i permanent fast-mana Game Changers are Bracket %i by rule', (count, bracket) => {
+    const cards = ['Mox Opal', 'Mox Amber', 'Chrome Mox', 'Mana Vault'].slice(0, count);
+    const result = assessPowerLevel(makeDeck(cards), makeAnalysis(3, 30));
+    expect(result.bracket).toBe(bracket);
+    expect(result.signals.permanentFastMana).toEqual(cards);
+    expect(result.findings[0]).toMatchObject({ basis: 'rule', bracket });
+    expect(result.findings[0]!.text).toContain(count > 3 ? 'Bracket 4 allows 3' : 'Bracket 3 allows none');
+  });
+
+  it('does not count Sol Ring as permanent fast mana', () => {
+    expect(assessPowerLevel(makeDeck(['Sol Ring']), makeAnalysis(3, 30))).toMatchObject({ bracket: 2, signals: { permanentFastMana: [] } });
+  });
+
+  it('keeps combos and extra turns at Bracket 4, where they are allowed', () => {
+    const combo = { id: 'c6', uses: ['A', 'B'], cardCount: 2, produces: ['Infinite mana'], bracket: 4 as const };
+    const result = assessPowerLevel(makeDeck(['Time Warp', 'Temporal Manipulation', 'Capture of Jingzhou']), makeAnalysis(3, 45), undefined, undefined, [combo]);
+    expect(result.bracket).toBe(4);
+  });
+
+  it('suggests only what the target rules out: the fast mana for Bracket 3, the fourth of it for Bracket 4', () => {
+    const removed = (cards: string[], target: 3 | 4) =>
+      assessPowerLevel(makeDeck(cards), makeAnalysis(3, 30), target, []).targetSuggestions!.map(suggestion => suggestion.remove);
+    expect(removed(['Rhystic Study', 'Mox Opal'], 3)).toEqual(['Mox Opal']);
+    expect(removed(['Mox Opal', 'Mox Amber', 'Chrome Mox', 'Mana Vault'], 4)).toEqual(['Mana Vault']);
+    expect(removed(['Armageddon'], 4)).toEqual(['Armageddon']);
+  });
+
+  it('does not suggest fast mana on the way up to Bracket 3', () => {
+    const candidates = [
+      { name: 'Mox Opal', popularity: 0.9, slot: 'ramp', gameChanger: true },
+      { name: 'Rhystic Study', popularity: 0.6, slot: 'draw', gameChanger: true },
+    ];
+    const added = (target: 3 | 4) => assessPowerLevel(makeDeck(['Llanowar Elves']), makeAnalysis(3, 20), target, candidates)
+      .targetSuggestions!.flatMap(suggestion => suggestion.alternatives.map(card => card.name));
+    expect(added(3)).toEqual(['Rhystic Study']);
+    expect(added(4)).toEqual(['Mox Opal', 'Rhystic Study']);
   });
 
   it('suggests taking out what Brackets 1 to 3 rule out, not only Game Changers', () => {
@@ -284,6 +338,13 @@ describe('bracketMethod', () => {
   it('prints the numbers the assessment runs on', () => {
     const text = bracketMethod().estimate.join(' ');
     expect(text).toContain(`average ${ESTIMATE.staplesWellTuned} or more`);
-    expect(text).toContain(`${ESTIMATE.gameChangersCedh} or more Game Changers`);
+    const rules = bracketMethod().official.brackets.map(row => row.allows).join(' ');
+    expect(rules).toContain(`Up to ${ESTIMATE.gameChangersAllowedAt3} Game Changers`);
+    expect(rules).toContain(`Up to ${ESTIMATE.gameChangersAllowedAt4} Game Changers, up to ${ESTIMATE.fastManaAllowedAt4} of them permanent fast mana`);
+    expect(PERMANENT_FAST_MANA.size).toBe(12);
+  });
+
+  it('uses the bracket names the assessment uses', () => {
+    expect(bracketMethod().official.brackets.map(row => row.label)).toEqual(['Exhibition', 'Battlecruiser', 'Clash', 'High-Power', 'Unlimited']);
   });
 });

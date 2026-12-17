@@ -1,4 +1,4 @@
-import { assessPowerLevel, comboBracket } from '@mtg/power-level';
+import { assessPowerLevel, comboBracket, gameChangersAllowed, PERMANENT_FAST_MANA } from '@mtg/power-level';
 import type { Bracket, ComboResult, PowerLevelResult } from '@mtg/power-level';
 import { buildDeck, eligible } from './builder';
 import type { Candidate } from './builder';
@@ -16,7 +16,7 @@ const MAX_ROUNDS = 40;
  */
 const STAPLE_DISCOUNTS = [0.3, 0.6, 1, 1.3, 1.6, 2];
 
-type Kind = 'landDenial' | 'combo' | 'gameChanger' | 'tutor' | 'extraTurn';
+type Kind = 'landDenial' | 'combo' | 'fastMana' | 'gameChanger' | 'tutor' | 'extraTurn';
 
 interface Step extends BracketChange {
   oracleId: string;
@@ -40,7 +40,8 @@ const leastNeeded = (cards: DeckCard[]): DeckCard | undefined =>
  * agrees with the target:
  *
  * - Too strong: leave out what the assessment counts against the deck. A
- *   piece of a two-card combo, a Game Changer, a cheap tutor or a land-denial card goes, whichever
+ *   piece of a two-card combo, a Game Changer (permanent fast mana before the
+ *   rest), a cheap tutor or a land-denial card goes, whichever
  *   lands on the target or gets nearest; when none moves the bracket alone,
  *   they go in that order, as long as leaving them all out would move it.
  *   Bracket 4 allows combos, so there Game Changers and tutors go first.
@@ -170,8 +171,9 @@ function buildWithout(
   const names = [
     ...signals.gameChangers,
     ...signals.tutors,
-    ...(target < 4 ? [...signals.massLandDenial, ...signals.extraTurns] : []),
-    ...signals.combos.filter(line => comboBracket(line) >= 3).flatMap(line => line.uses),
+    ...(target < 5 ? signals.massLandDenial : []),
+    ...(target < 4 ? signals.extraTurns : []),
+    ...signals.combos.filter(line => comboBracket(line) === 4).flatMap(line => line.uses),
   ].filter(name => name !== input.profile.commander.name && name !== current.result.deck.commander.name);
   return attempt({ exclude: names.flatMap(name => ids.get(name) ?? []) });
 }
@@ -188,26 +190,27 @@ function cuts({ result, power }: Attempt, target: Bracket, ids: ReadonlyMap<stri
     if (card && oracleId) options[kind] = { oracleId, name: card.name, reason };
   };
 
-  // The combo that most stands in the way: Bracket 3 keeps a slow combo and loses a fast one.
-  const combo = [...power.signals.combos]
-    .filter(line => comboBracket(line) >= 3 && (target >= 4 || comboBracket(line) > target))
-    .sort((a, b) => comboBracket(b) - comboBracket(a))[0];
+  const combo = power.signals.combos.find(line => comboBracket(line) === 4);
   if (combo) {
     // The commander stays; the combo goes by losing its other half.
     const piece = leastNeeded(named(combo.uses));
     const partner = combo.uses.find(name => name !== piece?.name);
     offer('combo', piece, partner ? `Part of a combo with ${partner}` : 'Part of a combo');
   }
+  if (power.signals.permanentFastMana.length > gameChangersAllowed(target).fastMana) {
+    offer('fastMana', leastNeeded(named(power.signals.permanentFastMana)), 'Permanent fast mana on the Game Changers list');
+  }
   offer('gameChanger', leastNeeded(named(power.signals.gameChangers)), 'On the Game Changers list');
   offer('tutor', leastNeeded(named(power.signals.tutors)), 'A cheap tutor that finds any card');
   offer('landDenial', leastNeeded(named(power.signals.massLandDenial)), 'Mass land denial');
   offer('extraTurn', leastNeeded(named(power.signals.extraTurns)), 'Takes an extra turn');
 
-  // Bracket 4 allows combos, land denial and chained turns; only what the target rules out is offered.
-  // Below Bracket 4 land denial goes first, then the combo: the brackets as published allow three
-  // Game Changers at Bracket 3 and neither of those.
+  // Only what the target rules out goes first. No bracket below 5 allows land denial. Bracket 4 allows
+  // combos and extra turns; Bracket 3 allows three Game Changers, but no combo and no permanent fast mana.
   const order: Kind[] =
-    target >= 4 ? ['gameChanger', 'tutor', 'combo'] : ['landDenial', 'combo', 'gameChanger', 'tutor', 'extraTurn'];
+    target >= 4
+      ? ['landDenial', 'fastMana', 'gameChanger', 'tutor', 'combo']
+      : ['landDenial', 'combo', 'fastMana', 'gameChanger', 'tutor', 'extraTurn'];
   return order.flatMap(kind => options[kind] ?? []);
 }
 
@@ -233,7 +236,14 @@ function additions({ result, power }: Attempt, target: Bracket, input: BuildDeck
   // wider card pool gets a deck there. From Bracket 3 on the list itself says what counts.
   if (target <= 2) return [];
   return [
-    ...best(candidate => candidate.card.gameChanger === true, 'On the Game Changers list'),
+    ...best(
+      candidate => candidate.card.gameChanger === true && !PERMANENT_FAST_MANA.has(candidate.card.name),
+      'On the Game Changers list',
+    ),
+    // One of these makes a deck Bracket 4 by itself, so it is no help below that.
+    ...(target >= 4
+      ? best(candidate => PERMANENT_FAST_MANA.has(candidate.card.name), 'Permanent fast mana on the Game Changers list')
+      : []),
     // The estimate counts two cheap tutors; a third changes nothing.
     ...(power.signals.tutors.length < 2
       ? best(candidate => candidate.card.traits?.includes('tutor') === true, 'A cheap tutor that finds any card')

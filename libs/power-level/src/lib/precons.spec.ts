@@ -59,10 +59,10 @@ describe('preconstructed Commander decks', () => {
     expect(assess(fixture).bracket).toBe(fixture.bracket);
   });
 
-  it('never calls a precon cEDH, and puts none above Bracket 2 on our estimate alone', () => {
+  it('puts no precon above Bracket 2 on our estimate alone, and only land denial makes one Bracket 5', () => {
     for (const fixture of decks) {
       const power = assess(fixture);
-      expect(power.bracket, fixture.name).toBeLessThan(5);
+      if (power.bracket === 5) expect(power.signals.massLandDenial, fixture.name).not.toEqual([]);
       if (power.bracket > 2) {
         // Something in the box does it: a Game Changer, a combo, land denial or extra turns. Each names its cards.
         expect(power.findings[0], fixture.name).toMatchObject({ basis: 'rule', bracket: power.bracket });

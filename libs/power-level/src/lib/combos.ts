@@ -1,11 +1,11 @@
 /**
  * A combo whose cards are all in the deck.
  *
- * The Commander Brackets rule two-card infinite combos out of Brackets 1 and
- * 2 and allow them in Bracket 3 only late in the game. Which combos those
- * are is Commander Spellbook's call, not ours: their data gives every combo
- * a bracket of its own, from how many cards it needs, how much mana, and
- * whether what it produces wins the game. The caller finds the combos (the
+ * The Commander Brackets rule two-card combos out of Brackets 1 to 3. Until
+ * December 2026 Bracket 3 allowed them late in the game; now no speed makes
+ * one fit. Which pairs are more than a minor loop is Commander Spellbook's
+ * call, not ours: their data gives every combo a tag, from how many cards it
+ * needs, how much mana, and whether what it produces wins the game. The caller finds the combos (the
  * API reads their bulk data through `@mtg/combos`) and hands them in, so this
  * library needs no network.
  */
@@ -26,9 +26,11 @@ export interface ComboResult {
   /** Short description of what the combo produces */
   produces: string[];
   /**
-   * The lowest bracket Commander Spellbook puts this combo in: 4 for a fast
-   * combo that wins, 3 for a slower one, 2 for a slow or minor one, 1 for a
-   * loop that wins nothing. Absent when their data has no tag for it.
+   * Commander Spellbook's own rating of this combo, on the scale their
+   * estimator used before December 2026: 4 for a fast combo that wins, 3 for a
+   * slower one, 2 for a slow or minor one, 1 for a loop that wins nothing.
+   * Absent when their data has no tag for it. `comboBracket` reads it against
+   * today's brackets.
    */
   bracket?: 1 | 2 | 3 | 4;
 }
@@ -42,10 +44,12 @@ export function bracketOfTag(tag: string | undefined): 1 | 2 | 3 | 4 | undefined
 
 /**
  * The bracket a combo puts a deck in. Only two-card combos count, which is
- * all the brackets rule on. Among those, Commander Spellbook's tag decides;
- * without a tag a two-card combo counts as Bracket 3.
+ * all the brackets rule on. One that Commander Spellbook rates 3 or 4, or does
+ * not rate, needs Bracket 4: the published rule no longer looks at how fast it
+ * is. The ones they call minor, or that win nothing, are left as a note.
  */
-export function comboBracket(combo: ComboResult): 1 | 2 | 3 | 4 {
+export function comboBracket(combo: ComboResult): 1 | 2 | 4 {
   if ((combo.besidesCommander ?? combo.cardCount) > 2) return 1;
-  return combo.bracket ?? 3;
+  const rated = combo.bracket ?? 3;
+  return rated >= 3 ? 4 : rated as 1 | 2;
 }

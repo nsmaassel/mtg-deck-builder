@@ -32,7 +32,7 @@ const BRACKET_COLORS: Record<Bracket, string> = {
   2: '#4a7a9a',  // blue
   3: '#9a8a3a',  // gold
   4: '#9a5a2a',  // orange
-  5: '#8a2a2a',  // red/cEDH
+  5: '#8a2a2a',  // red/Unlimited
 };
 
 export function DeckView({ result, onExplain, explaining, explanation }: DeckViewProps) {
@@ -79,6 +79,11 @@ export function DeckView({ result, onExplain, explaining, explanation }: DeckVie
           {powerLevel.signals.gameChangers.length > 0 && (
             <span className="signal-chip signal-red" title={powerLevel.signals.gameChangers.join(', ')}>
               ⚡ {powerLevel.signals.gameChangers.length} Game Changer{powerLevel.signals.gameChangers.length > 1 ? 's' : ''}
+            </span>
+          )}
+          {(powerLevel.signals.permanentFastMana?.length ?? 0) > 0 && (
+            <span className="signal-chip signal-red" title={powerLevel.signals.permanentFastMana!.join(', ')}>
+              {powerLevel.signals.permanentFastMana!.length} permanent fast mana
             </span>
           )}
           {powerLevel.signals.massLandDenial.length > 0 && (

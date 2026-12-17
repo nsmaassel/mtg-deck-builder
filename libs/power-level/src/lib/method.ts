@@ -1,4 +1,5 @@
 import { ESTIMATE } from './analyzer.js';
+import { PERMANENT_FAST_MANA } from './fast-mana.js';
 import type { Bracket, BracketLabel } from './analyzer.js';
 
 /** One reason a deck sits in a bracket. */
@@ -36,13 +37,13 @@ export interface BracketMethod {
   gameChangerCount?: number;
 }
 
-const WIZARDS_OCTOBER_2025: Reference = {
-  name: 'Wizards of the Coast: Commander Brackets beta update, October 21, 2025',
-  url: 'https://magic.wizards.com/en/news/announcements/commander-brackets-beta-update-october-21-2025',
+const WIZARDS_DECEMBER_2026: Reference = {
+  name: 'Wizards of the Coast: Commander Brackets beta update, December 14, 2026',
+  url: 'https://magic.wizards.com/en/news/announcements/commander-brackets-beta-update-december-14-2026',
 };
-const WIZARDS_FEBRUARY_2026: Reference = {
-  name: 'Wizards of the Coast: Commander Brackets beta update, February 9, 2026',
-  url: 'https://magic.wizards.com/en/news/announcements/commander-brackets-beta-update-february-9-2026',
+const WIZARDS_INTRODUCTION: Reference = {
+  name: 'Wizards of the Coast: Introducing Commander Brackets beta, February 11, 2025 (what mass land denial means)',
+  url: 'https://magic.wizards.com/en/news/announcements/introducing-commander-brackets-beta',
 };
 const scryfallSearch = (name: string, query: string): Reference => ({
   name,
@@ -62,22 +63,26 @@ const MTGJSON: Reference = { name: 'MTGJSON: preconstructed Commander decks', ur
 export function bracketMethod(data: { cardDataDate?: string; gameChangerCount?: number } = {}): BracketMethod {
   return {
     official: {
-      sources: [WIZARDS_OCTOBER_2025, WIZARDS_FEBRUARY_2026],
+      sources: [WIZARDS_DECEMBER_2026, WIZARDS_INTRODUCTION],
       brackets: [
-        { bracket: 1, label: 'Exhibition', allows: 'A theme or an idea before power. No Game Changers, no mass land denial, no two-card infinite combos.' },
-        { bracket: 2, label: 'Core', allows: 'Straightforward decks. No Game Changers, no mass land denial, no chained extra turns, no two-card infinite combos.' },
+        { bracket: 1, label: 'Exhibition', allows: 'Around nine turns of setup. No Game Changers, no two-card combos, no mass land denial, no plan to take several extra turns.' },
+        { bracket: 2, label: 'Battlecruiser', allows: 'Around eight turns of setup. The same limits as Bracket 1.' },
         {
           bracket: 3,
-          label: 'Upgraded',
-          allows: `Up to ${ESTIMATE.gameChangersAllowedAt3} Game Changers. No mass land denial, no chained extra turns, two-card infinite combos only late in the game.`,
+          label: 'Clash',
+          allows: `Around seven turns of setup. Up to ${ESTIMATE.gameChangersAllowedAt3} Game Changers, none of them permanent fast mana. No two-card combos, no mass land denial, no plan to take several extra turns.`,
         },
-        { bracket: 4, label: 'Optimized', allows: 'Anything legal in Commander.' },
-        { bracket: 5, label: 'cEDH', allows: 'Anything legal, built for the competitive metagame.' },
+        {
+          bracket: 4,
+          label: 'High-Power',
+          allows: `Around five turns of setup. Up to ${ESTIMATE.gameChangersAllowedAt4} Game Changers, up to ${ESTIMATE.fastManaAllowedAt4} of them permanent fast mana. Combos and extra turns are fine. No mass land denial.`,
+        },
+        { bracket: 5, label: 'Unlimited', allows: 'Anything legal in Commander.' },
       ],
       note:
-        'The brackets are in beta and Wizards revises them a few times a year. They describe what a table agrees to, ' +
-        'so the line between Brackets 1 and 2, and between 4 and 5, is intent that no card count settles. ' +
-        'Since October 2025 they no longer limit tutors and no longer tie Bracket 2 to preconstructed decks.',
+        'The brackets are in beta and Wizards revises them a few times a year. They describe what players can expect unless a table agrees otherwise. ' +
+        'A decklist cannot show how many turns a deck needs or what its player means to do, so the line between Brackets 1 and 2, ' +
+        'a combo that is there by accident, and how many extra turns are the plan stay with you.',
     },
     signals: [
       {
@@ -87,6 +92,12 @@ export function bracketMethod(data: { cardDataDate?: string; gameChangerCount?: 
         source: scryfallSearch('Scryfall: every Game Changer', 'is:gamechanger'),
       },
       {
+        name: 'Permanent fast mana',
+        how: `The ${PERMANENT_FAST_MANA.size} Game Changers Wizards puts in that category: ${[...PERMANENT_FAST_MANA].join(', ')}. Scryfall does not mark the category, so we keep this list from Wizards' article. Sol Ring is not on it.`,
+        basis: 'rule',
+        source: WIZARDS_DECEMBER_2026,
+      },
+      {
         name: 'Mass land denial',
         how: 'Cards the Scryfall Tagger community tags as mass land denial. Planeswalkers are left out, since the tag is for an ultimate that rarely happens.',
         basis: 'rule',
@@ -94,13 +105,13 @@ export function bracketMethod(data: { cardDataDate?: string; gameChangerCount?: 
       },
       {
         name: 'Two-card combos',
-        how: 'Combos of two cards that are both in the deck and need nothing else, from Commander Spellbook\'s combo data. The commander does not count as one of the two. Their data also rates each combo, from how much mana it takes and whether it wins the game: a fast one means Bracket 4, a slower one Bracket 3, a slow or minor one Bracket 2, and a loop that wins nothing does not count.',
+        how: 'Combos of two cards that are both in the deck and need nothing else, from Commander Spellbook\'s combo data. The commander does not count as one of the two. Any of them means Bracket 4, however slow it is. Commander Spellbook also rates each combo: one they call slow or minor is only noted, and a loop that wins nothing does not count.',
         basis: 'rule',
         source: SPELLBOOK,
       },
       {
         name: 'Extra turns',
-        how: `Cards the Scryfall Tagger community tags as taking an extra turn, planeswalkers left out. The brackets rule out chaining them without saying how many make a chain; we follow Commander Spellbook\'s estimator, which draws the line at ${ESTIMATE.extraTurnsToChain}.`,
+        how: `Cards the Scryfall Tagger community tags as taking an extra turn, planeswalkers left out. The brackets go by whether you mean to take several extra turns. Wizards\' rule of thumb for that is more than one such card, so ${ESTIMATE.extraTurnsIntended} or more read as Bracket 4.`,
         basis: 'estimate',
         source: scryfallSearch('Scryfall Tagger: extra-turn', 'otag:extra-turn'),
       },
@@ -119,17 +130,17 @@ export function bracketMethod(data: { cardDataDate?: string; gameChangerCount?: 
     ],
     estimate: [
       'A deck sits in the highest bracket any one reason puts it in. Rules of the published brackets come first; the rest is our estimate, and the reasons under a deck say which is which.',
-      `With no Game Changers, combos or land denial, a deck whose spells average ${ESTIMATE.staplesWellTuned} or more out of 100 for how widely played they are reads as Bracket 3, ${ESTIMATE.staplesCore} or more as Bracket 2, and below that as Bracket 1.`,
+      `With no Game Changers, combos or land denial, a deck whose spells average ${ESTIMATE.staplesWellTuned} or more out of 100 for how widely played they are reads as Bracket 3, ${ESTIMATE.staplesCasual} or more as Bracket 2, and below that as Bracket 1.`,
       'Two or more Game Changers with two or more cheap tutors, or with a very low mana curve, read as Bracket 4.',
-      `Bracket 5 is a decision a table makes, not a card count. We only say a deck reads as cEDH at ${ESTIMATE.gameChangersCedh} or more Game Changers, or when Game Changers or combos come with cheap tutors and an average mana value near 2.`,
+      'Within the card counts of Bracket 4, a deck still reads as Bracket 5 when Game Changers or combos come with cheap tutors and an average mana value near 2.',
     ],
     checkedAgainst: [
       {
-        what: `Wizards' own preconstructed Commander decks, which they built as the Bracket 2 baseline. The line between Brackets 1 and 2 is set so that nine in ten of the decks since 2023 land in Bracket 2 or above, and none reaches Bracket 3 without a Game Changer, a combo or land denial in the box.`,
+        what: `Wizards' own preconstructed Commander decks, which they built as the Bracket 2 baseline until October 2025. The line between Brackets 1 and 2 is set so that nine in ten of the decks since 2023 land in Bracket 2 or above, and none reaches Bracket 3 without a Game Changer, a combo or land denial in the box.`,
         source: MTGJSON,
       },
       {
-        what: 'Commander Spellbook\'s open bracket estimator, asked about the same decks. It only reports what the rules rule out, so it calls a deck with nothing flagged Bracket 1 where we estimate 1 or 2.',
+        what: 'Commander Spellbook\'s open bracket estimator, asked about the same decks. Its rules may still be the ones from before December 2026. It only reports what the rules rule out, so it calls a deck with nothing flagged Bracket 1 where we estimate 1 or 2.',
         source: SPELLBOOK_ESTIMATOR,
       },
     ],

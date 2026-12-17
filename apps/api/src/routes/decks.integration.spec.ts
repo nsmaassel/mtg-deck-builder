@@ -50,13 +50,14 @@ const index = buildCommanderTestIndex();
 const advisor: AdvisorData = { index, text: new TextModel(index), meta: new Map() };
 
 function makePowerLevelResult(bracket: 1 | 2 | 3 | 4 | 5 = 2, targetSuggestions?: unknown[]) {
-  const labels = { 1: 'Exhibition', 2: 'Core', 3: 'Upgraded', 4: 'Optimized', 5: 'cEDH' } as const;
+  const labels = { 1: 'Exhibition', 2: 'Battlecruiser', 3: 'Clash', 4: 'High-Power', 5: 'Unlimited' } as const;
   return {
     bracket,
     score: bracket * 2,
     label: labels[bracket],
     signals: {
       gameChangers: [],
+      permanentFastMana: [],
       tutors: [],
       massLandDenial: [],
       extraTurns: [],

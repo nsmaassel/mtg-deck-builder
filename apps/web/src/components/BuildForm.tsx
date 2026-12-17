@@ -16,10 +16,10 @@ const MODE_LABELS: Record<BuildMode, string> = {
 
 const BRACKET_OPTIONS: Array<{ value: Bracket; label: string }> = [
   { value: 1, label: '1 — Exhibition (a theme or an idea before power)' },
-  { value: 2, label: '2 — Core (straightforward, no Game Changers)' },
-  { value: 3, label: '3 — Upgraded (up to three Game Changers)' },
-  { value: 4, label: '4 — Optimized (anything legal)' },
-  { value: 5, label: '5 — cEDH (built for the competitive metagame)' },
+  { value: 2, label: '2 — Battlecruiser (big plays, no Game Changers or combos)' },
+  { value: 3, label: '3 — Clash (up to three Game Changers, no fast mana or combos)' },
+  { value: 4, label: '4 — High-Power (up to six Game Changers, combos allowed)' },
+  { value: 5, label: '5 — Unlimited (anything legal)' },
 ];
 
 export function BuildForm({ onResult, onError }: BuildFormProps) {

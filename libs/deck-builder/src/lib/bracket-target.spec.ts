@@ -73,16 +73,34 @@ describe('buildDeckForBracket', () => {
     expect(result.powerLevel.signals.gameChangers).toHaveLength(3);
   });
 
-  it('leaves out mass land denial below Bracket 4, and keeps it at Bracket 4', () => {
+  it('leaves out mass land denial at every bracket below 5', () => {
     const cards = pool(0.35, [rec('Armageddon', 'interaction', { popularity: 0.9, traits: ['mass-land-denial'] })]);
-    expect(buildDeck(input(cards)).powerLevel.bracket).toBe(4);
+    expect(buildDeck(input(cards)).powerLevel.bracket).toBe(5);
 
     const down = buildDeckForBracket(input(cards), 2);
-    expect(down.bracketTuning).toMatchObject({ reached: 2, untuned: 4 });
+    expect(down.bracketTuning).toMatchObject({ reached: 2, untuned: 5 });
     expect(down.bracketTuning!.leftOut).toEqual([{ name: 'Armageddon', reason: 'Mass land denial' }]);
 
-    const kept = buildDeckForBracket(input(cards), 4);
-    expect(names(kept.deck)).toContain('Armageddon');
+    expect(names(buildDeckForBracket(input(cards), 4).deck)).not.toContain('Armageddon');
+    expect(names(buildDeckForBracket(input(cards), 5).deck)).toContain('Armageddon');
+  });
+
+  it('takes permanent fast mana out for Bracket 3 and keeps the other Game Changers', () => {
+    const cards = pool(0.35, [gameChanger('Mox Opal', { popularity: 0.95 }), gameChanger('Rhystic Study')]);
+    expect(buildDeck(input(cards)).powerLevel.bracket).toBe(4);
+    const result = buildDeckForBracket(input(cards), 3);
+    expect(result.bracketTuning).toMatchObject({ reached: 3, untuned: 4 });
+    expect(result.bracketTuning!.leftOut).toEqual([{ name: 'Mox Opal', reason: 'Permanent fast mana on the Game Changers list' }]);
+    expect(names(result.deck)).toContain('Rhystic Study');
+  });
+
+  it('does not go up to Bracket 3 with permanent fast mana, and may use it for Bracket 4', () => {
+    const cards = pool(0.35, [gameChanger('Mox Opal', { popularity: 0.06 }), gameChanger('Smothering Tithe', { popularity: 0.05 })]);
+    const three = buildDeckForBracket(input(cards), 3).bracketTuning!;
+    expect(three).toMatchObject({ reached: 3, added: [{ name: 'Smothering Tithe' }] });
+    const four = buildDeckForBracket(input(cards), 4).bracketTuning!;
+    expect(four).toMatchObject({ reached: 4 });
+    expect(four.added.map(card => card.name)).toContain('Mox Opal');
   });
 
   it('breaks a two-card combo by leaving out the half the deck needs less, and says which combo', () => {
@@ -95,9 +113,10 @@ describe('buildDeckForBracket', () => {
         ? [{ id: 'c1', uses: ['Combo Half', 'Other Half'], cardCount: 2, produces: ['Infinite mana'] }]
         : [];
 
-    expect(buildDeckForBracket(input(cards), 3, combosOf).bracketTuning).toMatchObject({ reached: 3, leftOut: [] });
+    expect(buildDeckForBracket(input(cards), 4, combosOf).bracketTuning).toMatchObject({ reached: 4, leftOut: [] });
+    expect(buildDeckForBracket(input(cards), 3, combosOf).bracketTuning!.leftOut).toHaveLength(1);
     const result = buildDeckForBracket(input(cards), 2, combosOf);
-    expect(result.bracketTuning).toMatchObject({ reached: 2, untuned: 3 });
+    expect(result.bracketTuning).toMatchObject({ reached: 2, untuned: 4 });
     expect(result.bracketTuning!.leftOut).toEqual([{ name: 'Other Half', reason: 'Part of a combo with Combo Half' }]);
     expect(names(result.deck)).toContain('Combo Half');
   });

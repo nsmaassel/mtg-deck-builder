@@ -77,7 +77,7 @@ function makeResult(overrides: Partial<BuildDeckResult> = {}): BuildDeckResult {
       bracket: 3,
       targetBracket: 2,
       score: 6,
-      label: 'Upgraded',
+      label: 'Clash',
       signals: {
         gameChangers: ['Rhystic Study', 'Cyclonic Rift'],
         tutors: ['Demonic Tutor'],
@@ -356,7 +356,7 @@ describe('DeckView', () => {
     const wizards = { name: 'Wizards of the Coast: Commander Brackets', url: 'https://magic.wizards.com/brackets' };
     const result = makeResult();
     result.bracketMethod = {
-      official: { sources: [wizards], brackets: [{ bracket: 3, label: 'Upgraded', allows: 'Up to 3 Game Changers.' }], note: 'The brackets are in beta.' },
+      official: { sources: [wizards], brackets: [{ bracket: 3, label: 'Clash', allows: 'Up to 3 Game Changers.' }], note: 'The brackets are in beta.' },
       signals: [{ name: 'Game Changers', how: 'Scryfall flags each card on the list.', basis: 'rule', source: scryfall }],
       estimate: ['A deck sits in the highest bracket any one reason puts it in.'],
       checkedAgainst: [{ what: 'Preconstructed decks.', source: { name: 'MTGJSON', url: 'https://mtgjson.com/' } }],
