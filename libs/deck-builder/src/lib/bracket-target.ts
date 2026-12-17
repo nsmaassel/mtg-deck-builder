@@ -20,6 +20,8 @@ type Kind = 'landDenial' | 'combo' | 'fastMana' | 'gameChanger' | 'tutor' | 'ext
 
 interface Step extends BracketChange {
   oracleId: string;
+  /** The target bracket does not allow the card at all, whatever else is in the deck. */
+  ruledOut?: boolean;
 }
 
 interface Attempt {
@@ -136,11 +138,13 @@ export function buildDeckForBracket(
       if (lowering) {
         const without = buildWithout(input, current, target, ids, attempt);
         if (without.power.bracket >= now) {
-          if (!ease()) break;
-          continue;
+          if (ease()) continue;
+          // The target is out of reach, but what it rules out still has no place in the deck.
+          pick = tried.find(({ step, next }) => step.ruledOut && next.power.bracket <= now);
+          if (!pick) break;
         }
       }
-      pick = where(bracket => bracket === now);
+      pick ??= where(bracket => bracket === now);
     }
     if (!pick) break;
     (lowering ? exclude : include).add(pick.step.oracleId);
@@ -159,7 +163,11 @@ export function buildDeckForBracket(
   return { ...current.result, powerLevel: current.power, bracketTuning };
 }
 
-/** The deck with every card the assessment counts against it left out at once: what cutting them all could achieve. */
+/**
+ * The deck with everything the assessment could count against it left out at once: what cutting can achieve.
+ * That takes in the cards waiting to replace a cut, not only the ones in the deck, or one Mox making way
+ * for the next would look as if cutting them were no use.
+ */
 function buildWithout(
   input: BuildDeckInput,
   current: Attempt,
@@ -167,15 +175,17 @@ function buildWithout(
   ids: ReadonlyMap<string, string>,
   attempt: (extra: { exclude: string[] }) => Attempt,
 ): Attempt {
-  const { signals } = current.power;
-  const names = [
-    ...signals.gameChangers,
-    ...signals.tutors,
-    ...(target < 5 ? signals.massLandDenial : []),
-    ...(target < 4 ? signals.extraTurns : []),
-    ...signals.combos.filter(line => comboBracket(line) === 4).flatMap(line => line.uses),
-  ].filter(name => name !== input.profile.commander.name && name !== current.result.deck.commander.name);
-  return attempt({ exclude: names.flatMap(name => ids.get(name) ?? []) });
+  const counted = input.recommendations.filter(card =>
+    card.gameChanger
+    || card.traits?.includes('tutor')
+    || (target < 5 && card.traits?.includes('mass-land-denial'))
+    || (target < 4 && card.traits?.includes('extra-turn')));
+  const comboPieces = current.power.signals.combos
+    .filter(line => comboBracket(line) === 4)
+    .flatMap(line => line.uses)
+    .filter(name => name !== input.profile.commander.name && name !== current.result.deck.commander.name)
+    .flatMap(name => ids.get(name) ?? []);
+  return attempt({ exclude: [...counted.map(card => card.oracleId), ...comboPieces] });
 }
 
 /** One card to leave out per kind of thing the assessment counts, in the order to try them. */
@@ -185,9 +195,9 @@ function cuts({ result, power }: Attempt, target: Bracket, ids: ReadonlyMap<stri
   const named = (names: string[]) => names.flatMap(name => byName.get(name) ?? []);
 
   const options: Partial<Record<Kind, Step>> = {};
-  const offer = (kind: Kind, card: DeckCard | undefined, reason: string) => {
+  const offer = (kind: Kind, card: DeckCard | undefined, reason: string, ruledOut = false) => {
     const oracleId = card && ids.get(card.name);
-    if (card && oracleId) options[kind] = { oracleId, name: card.name, reason };
+    if (card && oracleId) options[kind] = { oracleId, name: card.name, reason, ruledOut };
   };
 
   const combo = power.signals.combos.find(line => comboBracket(line) === 4);
@@ -195,14 +205,15 @@ function cuts({ result, power }: Attempt, target: Bracket, ids: ReadonlyMap<stri
     // The commander stays; the combo goes by losing its other half.
     const piece = leastNeeded(named(combo.uses));
     const partner = combo.uses.find(name => name !== piece?.name);
-    offer('combo', piece, partner ? `Part of a combo with ${partner}` : 'Part of a combo');
+    offer('combo', piece, partner ? `Part of a combo with ${partner}` : 'Part of a combo', target < 4);
   }
-  if (power.signals.permanentFastMana.length > gameChangersAllowed(target).fastMana) {
-    offer('fastMana', leastNeeded(named(power.signals.permanentFastMana)), 'Permanent fast mana on the Game Changers list');
+  const allowed = gameChangersAllowed(target);
+  if (power.signals.permanentFastMana.length > allowed.fastMana) {
+    offer('fastMana', leastNeeded(named(power.signals.permanentFastMana)), 'Permanent fast mana on the Game Changers list', true);
   }
-  offer('gameChanger', leastNeeded(named(power.signals.gameChangers)), 'On the Game Changers list');
+  offer('gameChanger', leastNeeded(named(power.signals.gameChangers)), 'On the Game Changers list', power.signals.gameChangers.length > allowed.gameChangers);
   offer('tutor', leastNeeded(named(power.signals.tutors)), 'A cheap tutor that finds any card');
-  offer('landDenial', leastNeeded(named(power.signals.massLandDenial)), 'Mass land denial');
+  offer('landDenial', leastNeeded(named(power.signals.massLandDenial)), 'Mass land denial', target < 5);
   offer('extraTurn', leastNeeded(named(power.signals.extraTurns)), 'Takes an extra turn');
 
   // Only what the target rules out goes first. No bracket below 5 allows land denial. Bracket 4 allows

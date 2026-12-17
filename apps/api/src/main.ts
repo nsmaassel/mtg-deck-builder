@@ -79,6 +79,17 @@ async function main(): Promise<void> {
     app.log.warn(`Deck advisor and Commander builder disabled: ${advisorProblem ?? 'no data'}`);
   }
 
+  // In a container node is process 1, which ignores SIGTERM unless it is handled: without this every
+  // rollout waits out the whole grace period.
+  for (const signal of ['SIGTERM', 'SIGINT'] as const) {
+    process.once(signal, () => {
+      app.close().then(() => process.exit(0), err => {
+        app.log.error(err);
+        process.exit(1);
+      });
+    });
+  }
+
   app.listen({ port: PORT, host: HOST }, (err, address) => {
     if (err) {
       app.log.error(err);

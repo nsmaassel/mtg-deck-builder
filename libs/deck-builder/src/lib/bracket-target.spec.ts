@@ -94,6 +94,20 @@ describe('buildDeckForBracket', () => {
     expect(names(result.deck)).toContain('Rhystic Study');
   });
 
+  it('keeps cutting when the next fast-mana card takes the place of the last, and leaves the rest alone', () => {
+    const moxen = ['Mox Opal', 'Mox Amber', 'Mox Diamond', 'Chrome Mox', 'Mana Vault', 'Grim Monolith'];
+    // Only some fit: ramp has few places, so each one cut lets another in.
+    const cards = pool(0.35, [
+      ...moxen.map(name => rec(name, 'ramp', { popularity: 0.95, gameChanger: true })),
+      ...Array.from({ length: 8 }, (_, i) => rec(`Good ramp ${i}`, 'ramp', { popularity: 0.94 })),
+      gameChanger('Rhystic Study'),
+    ]);
+    const three = buildDeckForBracket(input(cards), 3);
+    expect(three.bracketTuning).toMatchObject({ reached: 3, fewerStaples: false });
+    expect(three.powerLevel.signals.gameChangers).toEqual(['Rhystic Study']);
+    expect(buildDeckForBracket(input(cards), 1).powerLevel.signals.gameChangers).toEqual([]);
+  });
+
   it('does not go up to Bracket 3 with permanent fast mana, and may use it for Bracket 4', () => {
     const cards = pool(0.35, [gameChanger('Mox Opal', { popularity: 0.06 }), gameChanger('Smothering Tithe', { popularity: 0.05 })]);
     const three = buildDeckForBracket(input(cards), 3).bracketTuning!;
