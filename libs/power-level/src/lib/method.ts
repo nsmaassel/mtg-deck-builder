@@ -105,7 +105,7 @@ export function bracketMethod(data: { cardDataDate?: string; gameChangerCount?: 
       },
       {
         name: 'Two-card combos',
-        how: 'Combos of two cards that are both in the deck and need nothing else, from Commander Spellbook\'s combo data. The commander does not count as one of the two. One that wins, or makes endless mana, damage, cards or creatures, means Bracket 4, however slow it is. A pair that Commander Spellbook rates low and that needs a third card to matter (endless triggers with nothing to use them) is at most a note.',
+        how: 'Combos of two cards that are both in the deck and need nothing else, from Commander Spellbook\'s combo data. The commander does not count as one of the two. One that wins, or makes endless mana, damage, cards or creatures, means Bracket 4, however slow it is. A pair that Commander Spellbook rates low and that needs a third card to matter (endless triggers with nothing to use them) is at most a note that puts the deck in Bracket 2.',
         basis: 'rule',
         source: SPELLBOOK,
       },

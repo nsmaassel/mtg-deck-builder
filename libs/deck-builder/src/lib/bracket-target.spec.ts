@@ -218,6 +218,18 @@ describe('buildDeckForBracket, choosing what to change', () => {
     expect(result.powerLevel.signals.gameChangers).toEqual(['Rhystic Study']);
   });
 
+  it('breaks up a minor combo for Bracket 1, where it counts, and keeps it at Bracket 2', () => {
+    const cards = pool(0.2, [rec('Combo Half', 'synergy', { popularity: 0.3 }), rec('Other Half', 'synergy', { popularity: 0.25 })]);
+    const combosOf = (deck: DeckList): ComboResult[] =>
+      ['Combo Half', 'Other Half'].every(name => names(deck).includes(name))
+        ? [{ id: 'c1', uses: ['Combo Half', 'Other Half'], cardCount: 2, produces: ['Infinite magecraft triggers'], bracket: 2 }]
+        : [];
+    expect(buildDeckForBracket(input(cards), 1, combosOf).bracketTuning).toMatchObject({
+      reached: 1, untuned: 2, fewerStaples: false, leftOut: [{ name: 'Other Half' }],
+    });
+    expect(buildDeckForBracket(input(cards), 2, combosOf).bracketTuning).toMatchObject({ reached: 2, leftOut: [] });
+  });
+
   it('does not ease off staples for a commander the target rules out, and still cuts what else it rules out', () => {
     const denial = { ...profile, commander: { ...profile.commander, tags: [...profile.commander.tags, 'mass-land-denial'] } };
     const four = buildDeckForBracket({ ...input(pool(0.6)), profile: denial }, 4);

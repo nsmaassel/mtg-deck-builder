@@ -186,11 +186,16 @@ function buildWithout(
     || (target < 5 && card.traits?.includes('mass-land-denial'))
     || (target < 4 && card.traits?.includes('extra-turn')));
   const comboPieces = current.power.signals.combos
-    .filter(line => comboBracket(line) === 4)
+    .filter(line => countsAgainst(line, target))
     .flatMap(line => line.uses)
     .filter(name => name !== input.profile.commander.name && name !== current.result.deck.commander.name)
     .flatMap(name => ids.get(name) ?? []);
   return attempt({ exclude: [...counted.map(card => card.oracleId), ...comboPieces] });
+}
+
+/** Whether a combo can hold a deck above the target. A minor pair only does that for Bracket 1. */
+function countsAgainst(combo: ComboResult, target: Bracket): boolean {
+  return comboBracket(combo) > Math.min(target, 3);
 }
 
 /** One card to leave out per kind of thing the assessment counts, in the order to try them. */
@@ -205,7 +210,7 @@ function cuts({ result, power }: Attempt, target: Bracket, ids: ReadonlyMap<stri
     if (card && oracleId) options[kind] = { oracleId, name: card.name, reason, ruledOut };
   };
 
-  const combo = power.signals.combos.find(line => comboBracket(line) === 4);
+  const combo = power.signals.combos.find(line => countsAgainst(line, target));
   if (combo) {
     // The commander stays; the combo goes by losing its other half.
     const piece = leastNeeded(named(combo.uses));

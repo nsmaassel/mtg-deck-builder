@@ -334,7 +334,7 @@ function bracketFindings(signals: PowerLevelSignals): BracketFinding[] {
     estimate(4, `${signals.extraTurns.length} extra-turn cards (${names(signals.extraTurns)}): Brackets 1 to 3 rule out meaning to take several extra turns, and Wizards' rule of thumb is one such card per deck`);
   }
   if (minor.length > 0 && ruledOut.length === 0) {
-    estimate(2, `${minor.length} minor two-card combo${s(minor.length)} (${pieces(minor[0]!)}${minor.length > 1 ? ', …' : ''}): it needs another card to win. If winning with it is your plan, the deck belongs in Bracket 4`);
+    estimate(2, `${minor.length} minor two-card combo${s(minor.length)} (${pieces(minor[0]!)}${minor.length > 1 ? ', …' : ''}): it may need a third card to win. If winning with it is your plan, the deck belongs in Bracket 4`);
   }
 
   if (gc >= 6 && tutors >= 2 && lowCurve(2.0)) {
@@ -388,7 +388,8 @@ function buildSuggestions(
   if (target < current) {
     // ── Power DOWN: what the target rules out first, then cheap tutors ─────
     const suggest = (cardName: string, removeReason: string) => {
-      if (suggestions.some(suggestion => suggestion.remove === cardName)) return;
+      // The deck is built around its commander: what that card rules out cannot be swapped away.
+      if (cardName === deck.commander.name || suggestions.some(suggestion => suggestion.remove === cardName)) return;
       const slot = cardSlotMap.get(cardName.toLowerCase()) ?? 'synergy';
       suggestions.push({ remove: cardName, removeReason, removeSlot: slot, alternatives: candidatesBySlot.get(slot)?.slice(0, 3) ?? [] });
     };
@@ -407,7 +408,7 @@ function buildSuggestions(
     if (target < 5) for (const name of signals.massLandDenial) suggest(name, 'Mass land denial: Brackets 1 to 4 rule it out');
     if (target < 4) {
       for (const name of signals.extraTurns.slice(1)) suggest(name, 'More than one extra-turn card: Brackets 1 to 3 rule out a plan to take several extra turns');
-      const combo = signals.combos.find(line => comboBracket(line) >= 4);
+      const combo = signals.combos.find(line => comboBracket(line) > target);
       const piece = combo?.uses.find(name => name !== deck.commander.name);
       if (combo && piece) suggest(piece, `Part of a two-card combo (${combo.uses.join(' + ')})`);
     }
@@ -432,15 +433,27 @@ function buildSuggestions(
       const blended = (c: SwapCandidate) => c.popularity * 0.5 + (c.synergy ?? 0) * 0.5;
 
       // No more than the target has room for, or the swaps would take the deck past it.
-      let room = Math.min(target >= 4 ? 4 : 2, allowed.gameChangers - signals.gameChangers.length);
+      // The estimate narrows that: Bracket 3 takes one Game Changer in a very low curve, and a second cheap
+      // tutor beside Game Changers (or combos, in a low curve) reads as the bracket above.
+      const { avgCmc } = signals;
+      const lowCurve = (below: number) => avgCmc > 0 && avgCmc < below;
+      const most = target === 3 && lowCurve(2.2) ? 1 : allowed.gameChangers;
+      let room = Math.min(target >= 4 ? 4 : 2, most - signals.gameChangers.length);
       let fastManaRoom = allowed.fastMana - signals.permanentFastMana.length;
+      let tutorRoom = target === 3 || (target === 4 && lowCurve(2.5)) ? 1 - signals.tutors.length : Infinity;
+      let tutors = signals.tutors.length;
       const gcCandidates = (candidates ?? [])
         .filter(c => c.gameChanger && !hasRuledOutTrait(c, target))
         .sort((a, b) => blended(b) - blended(a))
         .filter(c => {
           const fastMana = PERMANENT_FAST_MANA.has(c.name);
-          if (room <= 0 || (fastMana && fastManaRoom <= 0)) return false;
+          const tutor = c.traits?.includes('tutor') === true;
+          if (room <= 0 || (fastMana && fastManaRoom <= 0) || (tutor && tutorRoom <= 0)) return false;
           room--;
+          if (tutor) {
+            tutorRoom--;
+            tutors++;
+          }
           if (fastMana) fastManaRoom--;
           return true;
         });
@@ -459,9 +472,9 @@ function buildSuggestions(
         });
       }
 
-      if (target >= 3 && signals.tutors.length === 0) {
+      if (tutors === 0) {
         const tutorCandidates = (candidates ?? [])
-          .filter(c => c.traits?.includes('tutor'))
+          .filter(c => !c.gameChanger && c.traits?.includes('tutor'))
           .sort((a, b) => blended(b) - blended(a))
           .slice(0, 1);
 

@@ -42,8 +42,9 @@ export function bracketOfTag(tag: string | undefined): 1 | 2 | 3 | 4 | undefined
   return tag === undefined ? undefined : SPELLBOOK_TAG_BRACKET[tag];
 }
 
-/** Results that end the game as they stand. */
-const ENDS_GAME = /\b(?:wins?|loses?) the game\b/i;
+/** Results that end the game as they stand, or as good as: every creature in the library at once, or any spell in it. */
+const ENDS_GAME =
+  /\b(?:wins?|loses?) the game\b|^put (?:all|a selection of) (?:creature|permanent) cards from your library onto the battlefield|^cast any spell of your choice from your library/i;
 const ENDLESS = /^(?:near-)?infinite/i;
 /**
  * Endless results that do nothing until a third card makes use of them:

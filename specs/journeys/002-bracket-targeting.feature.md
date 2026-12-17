@@ -89,7 +89,7 @@ Scenario: Targeting a lower bracket with a deck that is simply full of widely pl
 | Condition | Basis | Expected Bracket |
 |-----------|-------|-----------------|
 | Nothing below, spells averaging under 24 | our estimate | 1 |
-| Spells averaging 24–39, or a two-card combo that needs a third card to win | our estimate | 2 |
+| Spells averaging 24–39, or a minor two-card combo, one that may need a third card to win | our estimate | 2 |
 | 1–3 Game Changers (as Scryfall's card data marks them), none of them permanent fast mana | published rule | 3 |
 | 2+ cheap tutors, or spells averaging 40+ | our estimate | 3 |
 | 4–6 Game Changers, 1–3 permanent fast-mana Game Changers, or a two-card combo | published rule | 4 |
@@ -101,7 +101,7 @@ A deck sits in the highest bracket any row puts it in, and the page labels each 
 
 "Spells averaging N" is how widely played the deck's nonland cards are across Commander, on average, out of 100 (from Scryfall's EDHREC rank). It stands in for how tuned a list is when there are no Game Changers, tutors or combos to go by, and it is about the deck's own cards: measured on real builds, the best list for a commander averages 41–50, a list from a large collection 33–45, and from a starter collection 28–38. Wizards' preconstructed decks since 2023 average 20–39, nine in ten at 24 or more, which is where the line between Brackets 1 and 2 sits.
 
-Combos come from Commander Spellbook's data, read locally: only two-card combos that need nothing but their named cards count (the commander is not one of the two). One that wins, or makes endless mana, damage, cards or creatures, means Bracket 4 however slow it is. A pair they rate low that needs a third card to matter does not.
+Combos come from Commander Spellbook's data, read locally: only two-card combos that need nothing but their named cards count (the commander is not one of the two). One that wins, or makes endless mana, damage, cards or creatures, means Bracket 4 however slow it is. A pair they rate low that needs a third card to matter counts for Bracket 2, or for nothing when they call it harmless.
 
 "Top picks" is shown on the page but not scored: the share of the deck we would build with every card available that is in this deck.
 

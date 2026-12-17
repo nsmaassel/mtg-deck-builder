@@ -250,6 +250,7 @@ describe('assessPowerLevel', () => {
     ['Blasphemous Act + Repercussion', 2, ['Near-infinite damage to all players']],
     ['Sheoldred, the Apocalypse + Peer into the Abyss', 2, ['Target opponent loses the game', 'Near-infinite card draw for target opponent']],
     ['Biovisionary + Rite of Replication', 2, ['Win the game at the beginning of the next end step']],
+    ['The World Tree + Maskwood Nexus', 2, ['Put all creature cards from your library onto the battlefield']],
     ['Devoted Druid + Quillspike', 2, ['Infinitely large creature until end of turn']],
   ] as const)('rules %s out of Brackets 1 to 3, although it is rated %i for being slow', (pair, bracket, produces) => {
     const combo = { id: pair, uses: pair.split(' + '), cardCount: 2, produces: [...produces], bracket };
@@ -335,6 +336,25 @@ describe('assessPowerLevel', () => {
     expect(added(changers.slice(0, 3), changers.slice(3), 4)).toHaveLength(3);
     expect(added([], ['Mox Opal', 'Mox Amber', 'Chrome Mox', 'Mana Vault'], 4)).toHaveLength(3);
     expect(added([], ['Mox Opal', 'Mox Amber', 'Chrome Mox', 'Mana Vault'], 5)).toHaveLength(4);
+  });
+
+  it('counts a tutor on the Game Changers list as both, and offers no second one that would overshoot Bracket 3', () => {
+    const offer = (name: string, popularity: number, traits: string[] = [], gameChanger = true) => ({ name, popularity, slot: 'draw', gameChanger, traits });
+    const candidates = [offer('Demonic Tutor', 0.9, ['tutor']), offer('Vampiric Tutor', 0.8, ['tutor']), offer('Rhystic Study', 0.7), offer('Cyclonic Rift', 0.6), offer('Force of Will', 0.5), offer('Grim Tutor', 0.4, ['tutor'], false)];
+    const added = (inDeck: string[], target: 3 | 4, avgCmc = 3) => assessPowerLevel(makeDeck(inDeck), makeAnalysis(avgCmc, 30), target, candidates)
+      .targetSuggestions!.flatMap(suggestion => suggestion.alternatives.map(card => card.name));
+    expect(added([], 3)).toEqual(['Demonic Tutor', 'Rhystic Study']);
+    expect(added([], 3, 2.1)).toEqual(['Demonic Tutor']);
+    // Three in the deck, room for three more: a tutor on the list takes one of those places, not a seventh.
+    const four = added(['Smothering Tithe', 'Fierce Guardianship', 'Mana Drain'], 4);
+    expect(four).toEqual(['Demonic Tutor', 'Vampiric Tutor', 'Rhystic Study']);
+  });
+
+  it('does not suggest swapping out the commander', () => {
+    const deck = makeDeck(['Rhystic Study']);
+    deck.commander = { ...deck.commander, gameChanger: true };
+    const result = assessPowerLevel(deck, makeAnalysis(3, 30), 2, []);
+    expect(result.targetSuggestions!.map(suggestion => suggestion.remove)).toEqual(['Rhystic Study']);
   });
 
   it('never offers as a replacement what the target would have you take out again', () => {
