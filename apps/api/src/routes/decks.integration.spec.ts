@@ -2,7 +2,8 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { TextModel } from '@mtg/deck-advisor';
 import type { AdvisorData } from '@mtg/deck-advisor';
 import { ComboIndex, CombosBuilder } from '@mtg/combos';
-import { buildCommanderTestIndex } from '@mtg/commander-recs/testing';
+import { COMMANDER_POOL, buildCommanderTestIndex, buildFixtureIndex } from '@mtg/commander-recs/testing';
+import type { FixtureCard } from '@mtg/commander-recs/testing';
 import { buildApp } from '../app.js';
 import { ChatBudget } from '../chat-budget.js';
 
@@ -613,5 +614,93 @@ describe('POST /api/decks/build-from-commander: commander checks and combos', ()
     const without = buildApp({ advisor });
     await without.inject({ method: 'POST', url: '/api/decks/build-from-commander', payload: { commanderName: COMMANDER_NAME } });
     expect(mocks.assessPowerLevel.mock.calls.at(-1)![4]).toEqual([]);
+  });
+});
+
+// The whole way from card data to answer, with the real assessment: what the December 2026 brackets say about a build.
+describe('POST /api/decks/build-from-commander: the brackets of December 2026', () => {
+  beforeEach(async () => {
+    vi.clearAllMocks();
+    const real = await vi.importActual<typeof import('@mtg/power-level')>('@mtg/power-level');
+    mocks.assessPowerLevel.mockImplementation(real.assessPowerLevel);
+  });
+
+  /** A card every red deck wants: first in Commander, so a build takes it unless the target says no. */
+  const wanted = (name: string, parts: Partial<FixtureCard> = {}): FixtureCard =>
+    ({ name, cost: '{3}', type: 'Artifact', rank: 1, usd: 1, tags: ['ramp', 'mana-rock'], ...parts });
+  const changers = (count: number) =>
+    Array.from({ length: count }, (_, i) => wanted(`Changer ${i + 1}`, { gameChanger: true, type: 'Enchantment', tags: [] }));
+
+  async function rate(extra: FixtureCard[], options: { targetBracket?: number; combo?: { cards: string[]; produces: string; tag: string } } = {}) {
+    const cards = buildFixtureIndex([...COMMANDER_POOL.filter(card => !card.gameChanger), ...extra]);
+    let combos: ComboIndex | undefined;
+    if (options.combo) {
+      const { combo } = options;
+      const builder = new CombosBuilder(cards);
+      builder.add({
+        id: 'pair', status: 'OK', requires: [], identity: 'R', popularity: 10, bracketTag: combo.tag,
+        uses: combo.cards.map(name => ({ card: { name, oracleId: cards.byName(name)!.oracleId }, quantity: 1 })),
+        produces: [{ feature: { name: combo.produces, status: 'S' } }],
+      });
+      combos = ComboIndex.fromFile(builder.build({ timestamp: '2026-12-16T00:00:00Z', version: 'test' }));
+    }
+    const app = buildApp({ advisor: { index: cards, text: new TextModel(cards), meta: new Map(), ...(combos ? { combos } : {}) } });
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/decks/build-from-commander',
+      payload: { commanderName: COMMANDER_NAME, options: { targetBracket: options.targetBracket } },
+    });
+    expect(res.statusCode).toBe(200);
+    const body = res.json();
+    const held = Object.values(body.deck.slots as Record<string, DeckCardBody[]>).flat().map(card => card.name);
+    return { power: body.powerLevel, tuning: body.bracketTuning, held };
+  }
+
+  it.each([[1, 3, 'Clash'], [3, 3, 'Clash'], [4, 4, 'High-Power'], [6, 4, 'High-Power'], [7, 5, 'Unlimited']])(
+    'rates %i Game Changers Bracket %i, %s', async (count, bracket, label) => {
+      const { power } = await rate(changers(count));
+      expect(power.signals.gameChangers).toHaveLength(count);
+      expect(power).toMatchObject({ bracket, label });
+      expect(power.findings[0]).toMatchObject({ basis: 'rule', bracket });
+    });
+
+  it.each([[1, 4], [3, 4], [4, 5]])('rates %i permanent fast mana Bracket %i', async (count, bracket) => {
+    const moxen = ['Mox Opal', 'Mox Amber', 'Chrome Mox', 'Mana Vault'].slice(0, count);
+    const { power } = await rate(moxen.map(name => wanted(name, { gameChanger: true })));
+    expect([...power.signals.permanentFastMana].sort()).toEqual([...moxen].sort());
+    expect(power.bracket).toBe(bracket);
+  });
+
+  it('rates a slow two-card combo that wins Bracket 4, and leaves it out of a build for Bracket 3', async () => {
+    const extra = [wanted('Slow Half'), wanted('Other Half')];
+    const combo = { cards: ['Slow Half', 'Other Half'], produces: 'Infinite mill', tag: 'E' };
+    const plain = await rate(extra, { combo });
+    expect(plain.power).toMatchObject({ bracket: 4, signals: { twoCardComboCount: 1 } });
+
+    const three = await rate(extra, { combo, targetBracket: 3 });
+    // Nothing else in this pool raises a deck, so it lands at 2, within what was asked for.
+    expect(three.power).toMatchObject({ bracket: 2, signals: { twoCardComboCount: 0 } });
+    expect(three.tuning.leftOut).toHaveLength(1);
+
+    const harmless = await rate(extra, { combo: { ...combo, produces: 'Infinite death triggers' } });
+    expect(harmless.power.signals.twoCardComboCount).toBe(0);
+  });
+
+  it('rates mass land denial Bracket 5, and leaves it out of a Bracket 4 build', async () => {
+    const extra = [wanted('Armageddon', { tags: ['mass-land-denial', 'sweeper'], type: 'Sorcery' })];
+    expect((await rate(extra)).power).toMatchObject({ bracket: 5, signals: { massLandDenial: ['Armageddon'] } });
+    const four = await rate(extra, { targetBracket: 4 });
+    expect(four.held).not.toContain('Armageddon');
+    expect(four.power.bracket).toBeLessThanOrEqual(4);
+  });
+
+  it('allows one extra-turn card anywhere and reads two as Bracket 4', async () => {
+    const turn = (name: string) => wanted(name, { tags: ['extra-turn'], type: 'Sorcery' });
+    const one = await rate([turn('Time Warp')]);
+    expect(one.power.signals.extraTurns).toEqual(['Time Warp']);
+    expect(one.power.bracket).toBeLessThan(4);
+    const two = await rate([turn('Time Warp'), turn('Temporal Manipulation')]);
+    expect(two.power.bracket).toBe(4);
+    expect((await rate([turn('Time Warp'), turn('Temporal Manipulation')], { targetBracket: 3 })).power.signals.extraTurns).toHaveLength(1);
   });
 });

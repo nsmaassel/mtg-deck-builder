@@ -46,6 +46,14 @@ describe('BuildForm', () => {
     expect(screen.getByRole('button', { name: /build deck/i })).toBeInTheDocument();
   });
 
+  it('offers the five brackets by the names Wizards gave them in December 2026', () => {
+    renderForm();
+    const select = screen.getByRole('combobox', { name: /target power level/i }) as HTMLSelectElement;
+    const named = [...select.options].filter(option => /^[1-5]$/.test(option.value)).map(option => option.text);
+    expect(named.map(text => text.replace(/ \(.*/, ''))).toEqual(['1 — Exhibition', '2 — Battlecruiser', '3 — Clash', '4 — High-Power', '5 — Unlimited']);
+    expect(named[3]).toContain('no land denial');
+  });
+
   // 1b. Renders the onboarding guide
   it('renders the onboarding "How it works" guide', () => {
     renderForm();

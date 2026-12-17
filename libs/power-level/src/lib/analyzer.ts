@@ -204,7 +204,7 @@ function _assess(
   // --- Target bracket suggestions ---
   let targetSuggestions: SwapSuggestion[] | undefined;
   if (targetBracket !== undefined && targetBracket !== bracket) {
-    targetSuggestions = buildSuggestions(signals, deck, bracket, targetBracket, swapCandidates);
+    targetSuggestions = buildSuggestions(signals, findings, deck, bracket, targetBracket, swapCandidates);
   }
 
   return {
@@ -263,8 +263,9 @@ export function gameChangersAllowed(bracket: Bracket): { gameChangers: number; f
  * (Game Changers, permanent fast mana, mass land denial, two-card combos).
  * Then our own estimate, for what the published brackets leave to the table:
  * how tuned a list is, whether extra turns are meant to pile up, and which
- * lists within the Bracket 4 card counts are still too fast for it. Of the estimates about how tuned the list is, one is reported,
- * the highest that holds.
+ * lists within the Bracket 4 card counts are still too fast for it. Of the
+ * estimates about how tuned the list is, one is reported, the highest that
+ * holds.
  */
 function bracketFindings(signals: PowerLevelSignals): BracketFinding[] {
   const gc = signals.gameChangers.length;
@@ -333,7 +334,7 @@ function bracketFindings(signals: PowerLevelSignals): BracketFinding[] {
     estimate(4, `${signals.extraTurns.length} extra-turn cards (${names(signals.extraTurns)}): Brackets 1 to 3 rule out meaning to take several extra turns, and Wizards' rule of thumb is one such card per deck`);
   }
   if (minor.length > 0 && ruledOut.length === 0) {
-    estimate(2, `${minor.length} slow or minor two-card combo${s(minor.length)} (${pieces(minor[0]!)}${minor.length > 1 ? ', …' : ''}): Commander Spellbook rates it low. If winning with it is your plan, the deck belongs in Bracket 4`);
+    estimate(2, `${minor.length} minor two-card combo${s(minor.length)} (${pieces(minor[0]!)}${minor.length > 1 ? ', …' : ''}): it needs another card to win. If winning with it is your plan, the deck belongs in Bracket 4`);
   }
 
   if (gc >= 6 && tutors >= 2 && lowCurve(2.0)) {
@@ -368,6 +369,7 @@ function bracketFindings(signals: PowerLevelSignals): BracketFinding[] {
 
 function buildSuggestions(
   signals: PowerLevelSignals,
+  findings: BracketFinding[],
   deck: DeckList,
   current: Bracket,
   target: Bracket,
@@ -379,12 +381,12 @@ function buildSuggestions(
   // Build a lookup: card name (lower) → slot name
   const cardSlotMap = new Map(allDeckCards.map(c => [c.name.toLowerCase(), c.slot]));
 
-  // Build candidate index: slot → ranked candidates (not in deck, not a GC)
-  const candidatesBySlot = buildCandidateIndex(candidates ?? [], cardSlotMap);
+  // Build candidate index: slot → ranked candidates (not in deck, nothing the target counts against it)
+  const candidatesBySlot = buildCandidateIndex((candidates ?? []).filter(c => !countsAgainst(c, target)), cardSlotMap);
+  const allowed = gameChangersAllowed(target);
 
   if (target < current) {
     // ── Power DOWN: what the target rules out first, then cheap tutors ─────
-    const bracketDiff = current - target;
     const suggest = (cardName: string, removeReason: string) => {
       if (suggestions.some(suggestion => suggestion.remove === cardName)) return;
       const slot = cardSlotMap.get(cardName.toLowerCase()) ?? 'synergy';
@@ -392,7 +394,6 @@ function buildSuggestions(
     };
 
     // Permanent fast mana has a tighter limit than the rest of the list, so it goes first.
-    const allowed = gameChangersAllowed(target);
     const excessFastMana = signals.permanentFastMana.slice(allowed.fastMana);
     for (const name of excessFastMana) {
       suggest(name, target < 4
@@ -405,22 +406,23 @@ function buildSuggestions(
     }
     if (target < 5) for (const name of signals.massLandDenial) suggest(name, 'Mass land denial: Brackets 1 to 4 rule it out');
     if (target < 4) {
-      for (const name of signals.extraTurns.slice(1)) suggest(name, 'One extra-turn card too many: together they can chain turns');
+      for (const name of signals.extraTurns.slice(1)) suggest(name, 'More than one extra-turn card: Brackets 1 to 3 rule out a plan to take several extra turns');
       const combo = signals.combos.find(line => comboBracket(line) >= 4);
       const piece = combo?.uses.find(name => name !== deck.commander.name);
       if (combo && piece) suggest(piece, `Part of a two-card combo (${combo.uses.join(' + ')})`);
     }
 
-    // Then cheap tutors if still above target after GC removal
-    if (signals.tutors.length > 0 && suggestions.length < bracketDiff + 1) {
-      for (const cardName of signals.tutors.slice(0, 1)) {
-        const slot = cardSlotMap.get(cardName.toLowerCase()) ?? 'synergy';
-        suggestions.push({
-          remove: cardName,
-          removeReason: 'A cheap tutor that finds any card: it makes the deck play out the same way every game',
-          removeSlot: slot,
-          alternatives: candidatesBySlot.get(slot)?.slice(0, 3) ?? [],
-        });
+    // Cheap tutors count from the second one on: alone against Brackets 1 and 2, beside Game Changers against
+    // Bracket 3, and in the fastest lists against Bracket 4. One is fine anywhere, so one always stays.
+    const removed = new Set(suggestions.map(suggestion => suggestion.remove));
+    const changersLeft = signals.gameChangers.filter(name => !removed.has(name)).length;
+    const tutorsCount =
+      target <= 2
+      || (target === 3 && changersLeft >= 2)
+      || findings.some(finding => finding.basis === 'estimate' && finding.bracket === 5);
+    if (tutorsCount) {
+      for (const name of signals.tutors.filter(tutor => !removed.has(tutor)).slice(1)) {
+        suggest(name, 'More than one cheap tutor that finds any card: they make the deck play out the same way every game');
       }
     }
   } else {
@@ -429,11 +431,19 @@ function buildSuggestions(
     if (target >= 3) {
       const blended = (c: SwapCandidate) => c.popularity * 0.5 + (c.synergy ?? 0) * 0.5;
 
+      // No more than the target has room for, or the swaps would take the deck past it.
+      let room = Math.min(target >= 4 ? 4 : 2, allowed.gameChangers - signals.gameChangers.length);
+      let fastManaRoom = allowed.fastMana - signals.permanentFastMana.length;
       const gcCandidates = (candidates ?? [])
-        // Permanent fast mana would take the deck past Bracket 3.
-        .filter(c => c.gameChanger && (target >= 4 || !PERMANENT_FAST_MANA.has(c.name)))
+        .filter(c => c.gameChanger && !hasRuledOutTrait(c, target))
         .sort((a, b) => blended(b) - blended(a))
-        .slice(0, target >= 4 ? 4 : 2);
+        .filter(c => {
+          const fastMana = PERMANENT_FAST_MANA.has(c.name);
+          if (room <= 0 || (fastMana && fastManaRoom <= 0)) return false;
+          room--;
+          if (fastMana) fastManaRoom--;
+          return true;
+        });
 
       for (const candidate of gcCandidates) {
         suggestions.push({
@@ -470,9 +480,20 @@ function buildSuggestions(
   return suggestions;
 }
 
+/** Whether a bracket rules a card out for what it does: land denial below 5, extra turns (from the second on) below 4. */
+function hasRuledOutTrait(card: SwapCandidate, target: Bracket): boolean {
+  return (target < 5 && card.traits?.includes('mass-land-denial') === true)
+    || (target < 4 && card.traits?.includes('extra-turn') === true);
+}
+
+/** Whether a card is a poor replacement on the way down to a bracket: it would be the next one to cut. */
+function countsAgainst(card: SwapCandidate, target: Bracket): boolean {
+  return card.gameChanger === true || hasRuledOutTrait(card, target) || (target < 4 && card.traits?.includes('tutor') === true);
+}
+
 /**
  * Builds a slot-indexed map of candidate replacements.
- * Excludes: cards already in the deck, cards on the Game Changers list.
+ * Excludes cards already in the deck.
  * Ranks by blended score: 50% popularity (Commander-wide) + 50% synergy (commander fit).
  */
 function buildCandidateIndex(
@@ -484,7 +505,6 @@ function buildCandidateIndex(
   for (const c of candidates) {
     const lower = c.name.toLowerCase();
     if (deckCardNames.has(lower)) continue;
-    if (c.gameChanger) continue;
 
     const slot = c.slot || 'synergy';
     if (!index.has(slot)) index.set(slot, []);

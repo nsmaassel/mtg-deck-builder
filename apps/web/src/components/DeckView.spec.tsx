@@ -137,6 +137,17 @@ describe('DeckView', () => {
     expect(texts.some(t => /game changer/i.test(t))).toBe(true);
   });
 
+  it('shows a permanent fast mana chip that names the cards, and none without any', () => {
+    const base = makeResult();
+    const { unmount } = render(<DeckView result={base} />);
+    expect(screen.queryByText(/permanent fast mana/i)).not.toBeInTheDocument();
+    unmount();
+
+    const signals = { ...base.powerLevel.signals, gameChangers: ['Mox Opal', 'Mana Vault'], permanentFastMana: ['Mox Opal', 'Mana Vault'] };
+    render(<DeckView result={{ ...base, powerLevel: { ...base.powerLevel, signals } }} />);
+    expect(screen.getByText('2 permanent fast mana')).toHaveAttribute('title', 'Mox Opal, Mana Vault');
+  });
+
   // 5. Target suggestions panel shown when targetSuggestions is present
   it('shows target suggestions panel when targetSuggestions contains items', () => {
     render(<DeckView result={makeResult()} />);

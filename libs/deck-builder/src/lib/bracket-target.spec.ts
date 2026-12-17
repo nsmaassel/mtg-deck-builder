@@ -209,6 +209,27 @@ describe('buildDeckForBracket, choosing what to change', () => {
     expect(result.powerLevel.signals.gameChangers).toEqual(['Rhystic Study']);
   });
 
+  it('cuts the extra turns Bracket 3 rules out, not the one Game Changer it allows', () => {
+    const turns = ['Time Warp', 'Temporal Manipulation', 'Capture of Jingzhou'].map((name, i) =>
+      rec(name, 'synergy', { popularity: 0.9 - i * 0.05, traits: ['extra-turn'] }));
+    const result = buildDeckForBracket(input(pool(0.35, [...turns, gameChanger('Rhystic Study')])), 3);
+    expect(result.bracketTuning).toMatchObject({ reached: 3, untuned: 4, fewerStaples: false });
+    expect(result.bracketTuning!.leftOut.map(card => card.name)).toEqual(['Capture of Jingzhou', 'Temporal Manipulation']);
+    expect(result.powerLevel.signals.gameChangers).toEqual(['Rhystic Study']);
+  });
+
+  it('does not ease off staples for a commander the target rules out, and still cuts what else it rules out', () => {
+    const denial = { ...profile, commander: { ...profile.commander, tags: [...profile.commander.tags, 'mass-land-denial'] } };
+    const four = buildDeckForBracket({ ...input(pool(0.6)), profile: denial }, 4);
+    expect(four.bracketTuning).toMatchObject({ reached: 5, untuned: 5, leftOut: [], fewerStaples: false });
+    expect(names(four.deck)).toEqual(names(buildDeck({ ...input(pool(0.6)), profile: denial }).deck));
+
+    const marked = { ...profile, commander: { ...profile.commander, gameChanger: true } };
+    const two = buildDeckForBracket({ ...input(pool(0.35, [gameChanger('Rhystic Study')])), profile: marked }, 2);
+    expect(two.bracketTuning).toMatchObject({ reached: 3, fewerStaples: false });
+    expect(two.bracketTuning!.leftOut).toEqual([{ name: 'Rhystic Study', reason: 'On the Game Changers list' }]);
+  });
+
   it('counts a commander on the Game Changers list', () => {
     const marked = { ...profile, commander: { ...profile.commander, gameChanger: true } };
     const result = buildDeck({ ...input(pool(0.2)), profile: marked });

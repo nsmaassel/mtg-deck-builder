@@ -3,10 +3,10 @@
  *
  * The Commander Brackets rule two-card combos out of Brackets 1 to 3. Until
  * December 2026 Bracket 3 allowed them late in the game; now no speed makes
- * one fit. Which pairs are more than a minor loop is Commander Spellbook's
- * call, not ours: their data gives every combo a tag, from how many cards it
- * needs, how much mana, and whether what it produces wins the game. The caller finds the combos (the
- * API reads their bulk data through `@mtg/combos`) and hands them in, so this
+ * one fit. Commander Spellbook's data says what each pair produces and rates
+ * it. Their rating still weighs speed, so a pair they rate low is judged by
+ * what it produces (`comboBracket`). The caller finds the combos (the API
+ * reads their bulk data through `@mtg/combos`) and hands them in, so this
  * library needs no network.
  */
 export interface ComboResult {
@@ -42,14 +42,31 @@ export function bracketOfTag(tag: string | undefined): 1 | 2 | 3 | 4 | undefined
   return tag === undefined ? undefined : SPELLBOOK_TAG_BRACKET[tag];
 }
 
+/** Results that end the game as they stand. */
+const ENDS_GAME = /\b(?:wins?|loses?) the game\b/i;
+const ENDLESS = /^(?:near-)?infinite/i;
+/**
+ * Endless results that do nothing until a third card makes use of them:
+ * "Infinite death triggers" wants a Blood Artist.
+ */
+const NEEDS_A_PAYOFF =
+  /\b(?:ETB|LTB|triggers|storm count|looting|rummaging|scry|self-mill|blinking|untap of|casts of|proliferate|damage to (?:most |some )?creatures|copies of instant and sorcery spells)\b/i;
+
+/** Whether a combo's two cards are enough by themselves: they end the game, or make something endless worth having. */
+function isWholeCombo(produces: string[]): boolean {
+  return produces.some(result => ENDS_GAME.test(result) || (ENDLESS.test(result) && !NEEDS_A_PAYOFF.test(result)));
+}
+
 /**
  * The bracket a combo puts a deck in. Only two-card combos count, which is
  * all the brackets rule on. One that Commander Spellbook rates 3 or 4, or does
- * not rate, needs Bracket 4: the published rule no longer looks at how fast it
- * is. The ones they call minor, or that win nothing, are left as a note.
+ * not rate, needs Bracket 4. So does one they rate lower for being slow, if it
+ * wins or runs away with the game: the published rule no longer looks at
+ * speed. What is left is a note: pairs that need a third card to matter.
  */
 export function comboBracket(combo: ComboResult): 1 | 2 | 4 {
   if ((combo.besidesCommander ?? combo.cardCount) > 2) return 1;
   const rated = combo.bracket ?? 3;
-  return rated >= 3 ? 4 : rated as 1 | 2;
+  if (rated >= 3 || isWholeCombo(combo.produces)) return 4;
+  return rated as 1 | 2;
 }

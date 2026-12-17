@@ -46,6 +46,7 @@ const leastNeeded = (cards: DeckCard[]): DeckCard | undefined =>
  *   rest), a cheap tutor or a land-denial card goes, whichever
  *   lands on the target or gets nearest; when none moves the bracket alone,
  *   they go in that order, as long as leaving them all out would move it.
+ *   What the target rules out goes before what it allows.
  *   Bracket 4 allows combos, so there Game Changers and tutors go first.
  *   When none of those holds the deck up and it is still above the target on
  *   how widely played its cards are, staples give way to cards fewer decks
@@ -88,8 +89,15 @@ export function buildDeckForBracket(
 
   let fewerStaples = false;
   let eased = 0;
-  const ease = (): boolean => {
-    if (eased === STAPLE_DISCOUNTS.length) return false;
+  /**
+   * `without` is the deck with every card the assessment counts left out. Widely played cards alone make a
+   * deck a 3 at most, so easing them is no help above that, or where a rule holds the deck up through a
+   * card that stays (the commander): it would cost the deck its best cards for nothing.
+   */
+  const ease = (without: PowerLevelResult): boolean => {
+    const now = current.power.bracket;
+    const ruleHolds = without.findings.some(finding => finding.basis === 'rule' && finding.bracket >= now);
+    if (now > 3 || ruleHolds || eased === STAPLE_DISCOUNTS.length) return false;
     const from = stapleDiscount;
     stapleDiscount = STAPLE_DISCOUNTS[eased++]!;
     fewerStaples = true;
@@ -113,11 +121,8 @@ export function buildDeckForBracket(
   for (let round = 0; round < MAX_ROUNDS && short(); round++) {
     const steps = lowering ? cuts(current, target, ids) : additions(current, target, input, exclude);
     if (steps.length === 0) {
-      // Nothing left to name. Either the deck is above its target on how widely played its cards are, and
-      // staples can give way; or a rule holds it there through a card that stays (the commander), and
-      // easing staples would cost the deck its best cards for nothing.
-      const ruleFloor = Math.max(1, ...current.power.findings.filter(finding => finding.basis === 'rule').map(finding => finding.bracket));
-      if (!lowering || ruleFloor >= current.power.bracket || !ease()) break;
+      // Nothing left to name: the deck may still be above its target on how widely played its cards are.
+      if (!lowering || !ease(current.power)) break;
       continue;
     }
 
@@ -138,7 +143,7 @@ export function buildDeckForBracket(
       if (lowering) {
         const without = buildWithout(input, current, target, ids, attempt);
         if (without.power.bracket >= now) {
-          if (ease()) continue;
+          if (ease(without.power)) continue;
           // The target is out of reach, but what it rules out still has no place in the deck.
           pick = tried.find(({ step, next }) => step.ruledOut && next.power.bracket <= now);
           if (!pick) break;
@@ -214,7 +219,7 @@ function cuts({ result, power }: Attempt, target: Bracket, ids: ReadonlyMap<stri
   offer('gameChanger', leastNeeded(named(power.signals.gameChangers)), 'On the Game Changers list', power.signals.gameChangers.length > allowed.gameChangers);
   offer('tutor', leastNeeded(named(power.signals.tutors)), 'A cheap tutor that finds any card');
   offer('landDenial', leastNeeded(named(power.signals.massLandDenial)), 'Mass land denial', target < 5);
-  offer('extraTurn', leastNeeded(named(power.signals.extraTurns)), 'Takes an extra turn');
+  offer('extraTurn', leastNeeded(named(power.signals.extraTurns)), 'Takes an extra turn', target < 4 && power.signals.extraTurns.length > 1);
 
   // Only what the target rules out goes first. No bracket below 5 allows land denial. Bracket 4 allows
   // combos and extra turns; Bracket 3 allows three Game Changers, but no combo and no permanent fast mana.
@@ -222,7 +227,9 @@ function cuts({ result, power }: Attempt, target: Bracket, ids: ReadonlyMap<stri
     target >= 4
       ? ['landDenial', 'fastMana', 'gameChanger', 'tutor', 'combo']
       : ['landDenial', 'combo', 'fastMana', 'gameChanger', 'tutor', 'extraTurn'];
-  return order.flatMap(kind => options[kind] ?? []);
+  const steps = order.flatMap(kind => options[kind] ?? []);
+  // What the target rules out goes before what it allows: a third extra turn before the one Game Changer that may stay.
+  return [...steps.filter(step => step.ruledOut), ...steps.filter(step => !step.ruledOut)];
 }
 
 /** The best card of each kind that raises a bracket, among those the build may use and has not played. */

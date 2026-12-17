@@ -122,7 +122,7 @@ describe('assessPowerLevel', () => {
     expect(fast.bracket).toBe(4);
     expect(fast.findings[0]).toMatchObject({ basis: 'rule', bracket: 4 });
     expect(fast.findings[0]!.text).toContain('Dramatic Reversal + Isochron Scepter');
-    const harmless = assessPowerLevel(casual, makeAnalysis(3.0, 20), undefined, undefined, [{ ...combo, bracket: 1 }]);
+    const harmless = assessPowerLevel(casual, makeAnalysis(3.0, 20), undefined, undefined, [{ ...combo, produces: ['Infinite creature ETB', 'Infinite death triggers'], bracket: 1 }]);
     expect(harmless).toMatchObject({ bracket: 1, signals: { twoCardComboCount: 0 } });
   });
 
@@ -244,7 +244,32 @@ describe('assessPowerLevel', () => {
     expect(threeCards).toMatchObject({ bracket: 1, signals: { twoCardComboCount: 0 } });
   });
 
-  it('puts a slow or minor two-card combo at Bracket 2, as an estimate', () => {
+  // Real pairs, with what Commander Spellbook's data says they do and the low rating it gives them.
+  it.each([
+    ['Riverchurn Monument + Maddening Cacophony', 1, ['Infinite mill']],
+    ['Blasphemous Act + Repercussion', 2, ['Near-infinite damage to all players']],
+    ['Sheoldred, the Apocalypse + Peer into the Abyss', 2, ['Target opponent loses the game', 'Near-infinite card draw for target opponent']],
+    ['Biovisionary + Rite of Replication', 2, ['Win the game at the beginning of the next end step']],
+    ['Devoted Druid + Quillspike', 2, ['Infinitely large creature until end of turn']],
+  ] as const)('rules %s out of Brackets 1 to 3, although it is rated %i for being slow', (pair, bracket, produces) => {
+    const combo = { id: pair, uses: pair.split(' + '), cardCount: 2, produces: [...produces], bracket };
+    const result = assessPowerLevel(makeDeck(['Llanowar Elves']), makeAnalysis(3, 20), undefined, undefined, [combo]);
+    expect(result).toMatchObject({ bracket: 4, signals: { twoCardComboCount: 1 } });
+    expect(result.findings[0]).toMatchObject({ basis: 'rule', bracket: 4 });
+  });
+
+  it.each([
+    ['Gravecrawler + Phyrexian Altar', ['Infinite death triggers', 'Infinite creature ETB', 'Infinite storm count', 'Infinite creature sacrifice triggers']],
+    ['Naru Meha, Master Wizard + Displace', ['Infinite blinking', 'Infinite magecraft triggers']],
+    ['Apex Altisaur + Darksteel Plate', ['Infinite damage to most creatures']],
+    ['Starfield of Nyx + Parallax Wave', ['Exile all creatures opponents control']],
+  ])('leaves %s alone: it needs a third card to win', (pair, produces) => {
+    const combo = { id: pair, uses: pair.split(' + '), cardCount: 2, produces, bracket: 1 as const };
+    expect(assessPowerLevel(makeDeck(['Llanowar Elves']), makeAnalysis(3, 20), undefined, undefined, [combo]))
+      .toMatchObject({ bracket: 1, signals: { twoCardComboCount: 0 } });
+  });
+
+  it('puts a minor two-card combo at Bracket 2, as an estimate', () => {
     const combo = { id: 'c4', uses: ['A', 'B'], cardCount: 2, produces: ['Infinite scry'], bracket: 2 as const };
     const result = assessPowerLevel(makeDeck(['Llanowar Elves']), makeAnalysis(3, 20), undefined, undefined, [combo]);
     expect(result.bracket).toBe(2);
@@ -299,6 +324,46 @@ describe('assessPowerLevel', () => {
       .targetSuggestions!.flatMap(suggestion => suggestion.alternatives.map(card => card.name));
     expect(added(3)).toEqual(['Rhystic Study']);
     expect(added(4)).toEqual(['Mox Opal', 'Rhystic Study']);
+  });
+
+  it('does not suggest more than the target has room for on the way up', () => {
+    const changers = ['Rhystic Study', 'Smothering Tithe', 'Cyclonic Rift', 'Fierce Guardianship', 'Force of Will', 'Mana Drain', 'Mox Opal', 'Mox Amber', 'Chrome Mox', 'Mana Vault'];
+    const added = (inDeck: string[], offered: string[], target: 4 | 5) =>
+      assessPowerLevel(makeDeck(inDeck), makeAnalysis(3, 30), target, offered.map(name => ({ name, popularity: 0.9, slot: 'ramp', gameChanger: true })))
+        .targetSuggestions!.flatMap(suggestion => suggestion.alternatives.map(card => card.name));
+    // Three in the deck leave room for three more, and no more than three may be fast mana.
+    expect(added(changers.slice(0, 3), changers.slice(3), 4)).toHaveLength(3);
+    expect(added([], ['Mox Opal', 'Mox Amber', 'Chrome Mox', 'Mana Vault'], 4)).toHaveLength(3);
+    expect(added([], ['Mox Opal', 'Mox Amber', 'Chrome Mox', 'Mana Vault'], 5)).toHaveLength(4);
+  });
+
+  it('never offers as a replacement what the target would have you take out again', () => {
+    const candidates = [
+      { name: 'Ravages of War', popularity: 0.9, slot: 'synergy', traits: ['mass-land-denial'] },
+      { name: 'Time Stretch', popularity: 0.8, slot: 'synergy', traits: ['extra-turn'] },
+      { name: 'Grim Tutor', popularity: 0.7, slot: 'synergy', traits: ['tutor'] },
+      { name: 'Wrath of God', popularity: 0.6, slot: 'synergy' },
+    ];
+    const offered = (target: 3 | 4) => assessPowerLevel(makeDeck(['Armageddon']), makeAnalysis(3, 30), target, candidates)
+      .targetSuggestions![0]!.alternatives.map(card => card.name);
+    expect(offered(3)).toEqual(['Wrath of God']);
+    expect(offered(4)).toEqual(['Time Stretch', 'Grim Tutor', 'Wrath of God']);
+  });
+
+  it('suggests taking out cheap tutors only where they count, keeps one, and names no card twice', () => {
+    const removed = (cards: string[], target: 2 | 3) =>
+      assessPowerLevel(makeDeck(cards), makeAnalysis(3, 30), target, []).targetSuggestions!.map(suggestion => suggestion.remove);
+    GAME_CHANGERS.delete('demonic tutor');
+    GAME_CHANGERS.delete('vampiric tutor');
+    try {
+      expect(removed(['Armageddon', 'Demonic Tutor'], 2)).toEqual(['Armageddon']);
+      expect(removed(['Demonic Tutor', 'Vampiric Tutor'], 2)).toEqual(['Vampiric Tutor']);
+      expect(removed(['Rhystic Study', 'Cyclonic Rift', 'Demonic Tutor', 'Vampiric Tutor'], 3)).toEqual(['Vampiric Tutor']);
+    } finally {
+      GAME_CHANGERS.add('demonic tutor').add('vampiric tutor');
+    }
+    // On the Game Changers list and a tutor: one suggestion each.
+    expect(removed(['Demonic Tutor', 'Vampiric Tutor'], 2)).toEqual(['Demonic Tutor', 'Vampiric Tutor']);
   });
 
   it('suggests taking out what Brackets 1 to 3 rule out, not only Game Changers', () => {
