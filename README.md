@@ -224,6 +224,8 @@ ADVISOR_AGENT_PER_MINUTE=10
 
 `pnpm eval:agent` puts 16 questions to the configured model and checks every answer against the tool results it was given; see [docs/evals/advisor-agent.md](./docs/evals/advisor-agent.md).
 
+`scripts/evals/forge_benchmark.py` has Forge's AI play the Ixalan precons as sold and upgraded, to see whether upgrades win more; see [docs/evals/forge-benchmark.md](./docs/evals/forge-benchmark.md).
+
 ---
 
 ## Testing Strategy
