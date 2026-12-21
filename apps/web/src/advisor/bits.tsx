@@ -26,7 +26,7 @@ export function ManaCost({ cost }: { cost: string }) {
 export function ColorPips({ colors }: { colors: string[] }) {
   if (colors.length === 0) return <span className="mana mana-generic" title="Colourless">C</span>;
   return (
-    <span className="mana-cost" aria-label={colors.map(c => COLOR_NAMES[c]).join(', ')}>
+    <span className="mana-cost" role="img" aria-label={colors.map(c => COLOR_NAMES[c]).join(', ')}>
       {colors.map(c => (
         <span key={c} className={`mana mana-${c}`} aria-hidden="true">{c}</span>
       ))}

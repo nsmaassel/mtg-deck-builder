@@ -10,7 +10,7 @@
   --space-1: 0.25rem; --space-2: 0.5rem; --space-3: 0.75rem; --space-4: 1rem;
   --space-5: 1.5rem; --space-6: 2rem; --space-8: 3rem;
   --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  --mana-W: #f3edd3; --mana-U: #a7cdee; --mana-B: #b3a6b2; --mana-R: #ef9f86; --mana-G: #95cfa1; --mana-C: #c9c2b8;
+  --mana-W: #f3edd3; --mana-U: #a7cdee; --mana-B: #b3a6b2; --mana-R: #ef9f86; --mana-G: #95cfa1; --mana-C: #c9c2b8; --mana-ink: #1b1b1b;
 }
 :root {
   --font-body: 'Source Sans 3 Variable', system-ui, sans-serif;

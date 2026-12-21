@@ -31,7 +31,7 @@ Scenario: Build targeting a lower bracket is steered to it and says what changed
   And each card left out should give a reason (e.g. "On the Game Changers list", "Half of a two-card combo with …")
   And the deck should still have 100 cards
   # Where the build cannot reach the target, the box says "Aimed at Bracket N; the closest this build gets is Bracket M"
-  # and the "💡 Suggestions" panel covers the rest, with 1–3 alternatives per swap and how widely each is played
+  # and the "Suggestions to reach Bracket N" panel covers the rest, with 1–3 alternatives per swap and how widely each is played
 ```
 
 ---
@@ -116,5 +116,5 @@ Combos come from Commander Spellbook's data, read locally: only two-card combos 
 | Shows swap cards when Game Changers/tutors exist | `.swap-remove strong` not empty |
 | Shows explanatory hint when no swaps possible (top-picks-only bracket) | `.no-suggestions-hint` visible |
 | Alternatives say how widely played | `.swap-alt-chip em` shows a word, with a tooltip naming Scryfall's EDHREC rank |
-| High-synergy alternatives show ⚡ badge | `.swap-alt-synergy` visible when synergy > 0.1 |
+| High-synergy alternatives show "N% synergy" | `.swap-alt-synergy` visible when synergy > 0.1 |
 | Alternatives are commander-specific | The recommendations computed for that commander — color-legal by construction |

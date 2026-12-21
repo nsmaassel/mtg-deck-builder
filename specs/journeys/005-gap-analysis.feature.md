@@ -13,7 +13,7 @@ Feature: Gap analysis panel
   Scenario: Shows the cards to get after build
     Given I have a collection of only 15 cards
     When I build a deck for any commander
-    Then the "📋 Cards to Get" section should be visible
+    Then the "Cards to Get" section should be visible
     And each gap card should show:
       | Field            | Example                    |
       |------------------|----------------------------|
