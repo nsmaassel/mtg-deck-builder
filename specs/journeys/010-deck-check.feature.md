@@ -87,6 +87,19 @@ Feature: Deck check with stand-ins for missing cards
     And if it is swapped or left open, I am told which combo the list loses
     And a stand-in that finishes a combo with cards I already hold says so
 
+  Scenario: Checked with no collection loaded
+    Given I have not loaded a collection
+    When a deck is checked
+    Then I am told every card counts as missing, and that the rule checks and combos do not need a collection
+    And no swap plan is shown, since every step of it would be an open slot
+    And for an Arena format I can load a sample collection from that notice, and the deck is checked again
+
+  Scenario: Try an example list
+    Given I have no list to hand
+    When I choose "Try an example list"
+    Then a legal Krenko goblins Commander list is put in the paste box and checked
+    And its combos are listed
+
   Scenario: A list picked from the meta
     Given I picked a list from the meta
     Then it is compared with all the lists of its own archetype in the same way

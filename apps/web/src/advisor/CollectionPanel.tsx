@@ -1,7 +1,7 @@
 import React, { useRef, useState } from 'react';
 import { shrinkPlayerLog } from '@mtg/collection';
 import { advisorApi, describeError } from './api';
-import type { ImportResult, SampleProfile, SavedDeck, StoredCollection, Wildcards } from './api';
+import type { ImportResult, SampleProfile, SampleResult, SavedDeck, StoredCollection, Wildcards } from './api';
 
 const PROFILES: Array<{ id: SampleProfile; label: string; hint: string }> = [
   { id: 'newcomer', label: 'Newcomer', hint: 'a few months of free play' },
@@ -15,6 +15,19 @@ interface Props {
   collection: StoredCollection | null;
   onChange: (collection: StoredCollection | null) => void;
   onSavedDecks: (decks: SavedDeck[]) => void;
+  /** Open the "how do I get my collection" guide from the start, for a visitor who came to load one. */
+  guideOpen?: boolean;
+}
+
+/** A sample collection from the server, as the page keeps it. */
+export function storedSample(sample: SampleResult): StoredCollection {
+  return {
+    ...sample.collection,
+    label: `Sample collection: ${sample.label}`,
+    totalCards: sample.totalCards,
+    uniqueCards: sample.uniqueCards,
+    sample: true,
+  };
 }
 
 /** Player.log files run to tens of megabytes; only the login snapshot is worth sending. */
@@ -34,12 +47,14 @@ function describeImport(result: ImportResult): string {
   return [...new Set(result.formats.map(f => kinds[f] ?? f))].join(' + ');
 }
 
-export function CollectionPanel({ collection, onChange, onSavedDecks }: Props) {
+export function CollectionPanel({ collection, onChange, onSavedDecks, guideOpen = false }: Props) {
+  const [showGuide, setShowGuide] = useState(guideOpen);
   const [pasted, setPasted] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notes, setNotes] = useState<string[]>([]);
-  const [importing, setImporting] = useState(false);
+  // Asked for the guide with a collection already loaded: open the import, where the guide lives.
+  const [importing, setImporting] = useState(guideOpen && collection !== null);
   const fileInput = useRef<HTMLInputElement>(null);
 
   const run = async (work: () => Promise<void>) => {
@@ -59,19 +74,20 @@ export function CollectionPanel({ collection, onChange, onSavedDecks }: Props) {
       const sample = await advisorApi.sample(profile);
       setNotes([]);
       onSavedDecks([]);
-      onChange({
-        ...sample.collection,
-        label: `Sample collection: ${sample.label}`,
-        totalCards: sample.totalCards,
-        uniqueCards: sample.uniqueCards,
-        sample: true,
-      });
+      onChange(storedSample(sample));
       setImporting(false);
     });
 
   const importTexts = (texts: string[]) =>
     run(async () => {
-      const result = await advisorApi.importCollection(texts);
+      let result: ImportResult;
+      try {
+        result = await advisorApi.importCollection(texts);
+      } catch (err) {
+        // A file that does not import is usually the wrong file: show where the right ones come from.
+        setShowGuide(true);
+        throw err;
+      }
       const messages = [...result.warnings];
       if (result.unresolved.count > 0) {
         messages.push(
@@ -192,25 +208,45 @@ export function CollectionPanel({ collection, onChange, onSavedDecks }: Props) {
                   />
                 </label>
               </div>
-              <details className="howto">
-                <summary>How do I get my collection out of Arena?</summary>
+              <details
+                className="howto"
+                open={showGuide}
+                onToggle={e => setShowGuide((e.currentTarget as HTMLDetailsElement).open)}
+                aria-labelledby="howto-summary"
+              >
+                <summary id="howto-summary">How do I get my collection out of Arena?</summary>
                 <p>
-                  Arena has no collection export, and its log file stopped listing your cards in 2021.
-                  Trackers read them from the running game instead. Any of these work here:
+                  Arena has no collection export, and its log file stopped listing your cards in 2021. A tracker reads
+                  them from the running game instead. Any of these files work here:
                 </p>
-                <ul>
-                  <li><strong>Untapped.gg Premium:</strong> its “Export Collection to CSV” feature.</li>
-                  <li>
-                    <strong>A collection exporter</strong> such as MTGA Deck Advisor, MTG Arena Tool or
-                    mtga-tracker-daemon: upload its JSON, CSV or text file.
-                  </li>
-                  <li>
-                    <strong>Player.log</strong> adds your wildcards and saved decks (not your cards). Turn on
-                    Options → Account → Detailed Logs, restart Arena, then choose
-                    <code>%USERPROFILE%\AppData\LocalLow\Wizards Of The Coast\MTGA\Player.log</code>. Only the
-                    login snapshot leaves your browser.
-                  </li>
-                </ul>
+                <div className="howto-steps">
+                  <div>
+                    <h4>Untapped.gg</h4>
+                    <p>
+                      With Untapped.gg Premium, use its “Export Collection to CSV”, then choose that file here.
+                    </p>
+                  </div>
+                  <div>
+                    <h4>Another tracker or collection exporter</h4>
+                    <p>
+                      MTGA Deck Advisor, MTG Arena Tool, mtga-tracker-daemon and similar tools save a JSON, CSV or text
+                      file. Choose it here, or paste its contents into the box.
+                    </p>
+                  </div>
+                  <div>
+                    <h4>Player.log: adds your wildcards and saved decks</h4>
+                    <p>
+                      It does not list your cards, so add it alongside one of the files above. In Arena, turn on
+                      Options → Account → Detailed Logs and restart the game. Then choose the file:
+                    </p>
+                    <ul>
+                      <li>Windows: <code>%USERPROFILE%\AppData\LocalLow\Wizards Of The Coast\MTGA\Player.log</code></li>
+                      <li>Mac: <code>~/Library/Logs/Wizards Of The Coast/MTGA/Player.log</code></li>
+                    </ul>
+                    <p>Only the login snapshot leaves your browser, not the whole log.</p>
+                  </div>
+                </div>
+                <p>No file to hand? Try a sample collection to see how it works.</p>
               </details>
             </div>
 

@@ -114,9 +114,21 @@ describe('DeckCheckView', () => {
     expect(onPickList).toHaveBeenCalledWith(1);
   });
 
-  it('tells a visitor without a collection why everything is missing', () => {
+  it('tells a visitor without a collection why everything is missing, and skips the swap plan', () => {
     renderCheck({ hasCollection: false });
     expect(screen.getByText(/No collection loaded/)).toBeInTheDocument();
+    // With nothing owned, every step of the plan would be an open slot: only the list is offered.
+    const plan = screen.getByRole('complementary', { name: 'A version you can build' });
+    expect(within(plan).queryAllByRole('listitem')).toHaveLength(0);
+    expect(within(plan).getByRole('button', { name: 'Copy for Arena import' })).toBeInTheDocument();
+    expect(screen.queryByText(/Playable today/)).toBeNull();
+  });
+
+  it('offers a sample collection in the notice when it can load one', async () => {
+    const onTrySample = vi.fn();
+    renderCheck({ hasCollection: false, onTrySample });
+    await userEvent.click(screen.getByRole('button', { name: /try a sample collection/i }));
+    expect(onTrySample).toHaveBeenCalled();
   });
 
   it('keeps it short when the deck is already complete', () => {

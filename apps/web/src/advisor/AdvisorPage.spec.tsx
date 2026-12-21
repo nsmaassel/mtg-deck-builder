@@ -67,7 +67,9 @@ describe('AdvisorPage', () => {
     mockStatus.mockResolvedValue({ ...status, agent: { available: false } });
     render(<AdvisorPage recheckDelayMs={0} />);
     await screen.findByText('Izzet Prowess');
-    expect(screen.getByText(/Chat is off on this server/)).toBeInTheDocument();
+    // No dead panel above the decks: one line at the foot of the page instead.
+    expect(screen.queryByRole('heading', { name: 'Ask the advisor' })).not.toBeInTheDocument();
+    expect(screen.getByText(/Chat with the advisor is switched off on this server/)).toBeInTheDocument();
   });
 
   it('checks a meta deck when it is picked', async () => {
@@ -81,15 +83,20 @@ describe('AdvisorPage', () => {
 
   it('re-checks with the other list, and without wildcards, on request', async () => {
     const user = userEvent.setup();
+    localStorage.setItem('mtg-advisor:collection:v1', JSON.stringify({
+      cards: { a: 4 }, wildcards: { common: 10, uncommon: 5, rare: 2, mythic: 1 },
+      label: 'Your collection (card list)', totalCards: 4, uniqueCards: 1, sample: false,
+    }));
+    const held = expect.objectContaining({ cards: { a: 4 } });
     render(<AdvisorPage recheckDelayMs={0} />);
     await user.click(await screen.findByRole('button', { name: /Izzet Prowess/ }));
     await screen.findByRole('heading', { level: 2, name: 'Izzet Prowess' });
 
     await user.click(within(screen.getByRole('navigation', { name: 'Other lists of this deck' })).getByRole('button', { name: /bob/ }));
-    await waitFor(() => expect(mockCheckArchetype).toHaveBeenLastCalledWith('standard', 'izzet-prowess', 1, null, 'inventory'));
+    await waitFor(() => expect(mockCheckArchetype).toHaveBeenLastCalledWith('standard', 'izzet-prowess', 1, held, 'inventory'));
 
-    await user.click(screen.getByRole('radio', { name: 'Keep them, swaps only' }));
-    await waitFor(() => expect(mockCheckArchetype).toHaveBeenLastCalledWith('standard', 'izzet-prowess', 1, null, 'none'));
+    await user.click(await screen.findByRole('radio', { name: 'Keep them, swaps only' }));
+    await waitFor(() => expect(mockCheckArchetype).toHaveBeenLastCalledWith('standard', 'izzet-prowess', 1, held, 'none'));
   });
 
   it('switches format', async () => {
@@ -149,7 +156,84 @@ describe('AdvisorPage', () => {
   it('explains itself when the server has no card data', async () => {
     mockStatus.mockResolvedValue({ ready: false, formats: [], meta: [] });
     render(<AdvisorPage recheckDelayMs={0} />);
-    expect(await screen.findByRole('alert')).toHaveTextContent('no card data on this server');
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('card data is not loaded');
+    expect(alert).not.toHaveTextContent('pnpm');
+  });
+
+  describe('opened from the start page', () => {
+    const sample = {
+      profile: 'newcomer', label: 'Newcomer', description: '', totalCards: 100, uniqueCards: 40,
+      collection: { cards: { a: 4 }, wildcards: { common: 25, uncommon: 15, rare: 4, mythic: 1 } },
+    };
+
+    it('loads a sample collection for "try it with a sample"', async () => {
+      mockSample.mockResolvedValue(sample);
+      render(<AdvisorPage recheckDelayMs={0} intent={new URLSearchParams('try=sample')} />);
+      expect(await screen.findByText(/Sample collection: Newcomer/)).toBeInTheDocument();
+      expect(mockSample).toHaveBeenCalledWith('newcomer');
+    });
+
+    it('drops a sample that arrives after the visitor loaded their own collection', async () => {
+      let answer!: (value: unknown) => void;
+      mockSample.mockReturnValue(new Promise(resolve => { answer = resolve; }));
+      render(<AdvisorPage recheckDelayMs={0} intent={new URLSearchParams('try=sample')} />);
+      await waitFor(() => expect(mockSample).toHaveBeenCalled());
+      localStorage.setItem('mtg-advisor:collection:v1', JSON.stringify({
+        cards: { b: 1 }, label: 'Your collection (card list)', totalCards: 1, uniqueCards: 1, sample: false,
+      }));
+      answer(sample);
+      await new Promise(resolve => setTimeout(resolve, 0));
+      expect(screen.queryByText(/Sample collection: Newcomer/)).not.toBeInTheDocument();
+    });
+
+    it('keeps a collection already loaded rather than replacing it with a sample', async () => {
+      localStorage.setItem('mtg-advisor:collection:v1', JSON.stringify({
+        cards: { a: 4 }, label: 'Your collection (card list)', totalCards: 4, uniqueCards: 1, sample: false,
+      }));
+      render(<AdvisorPage recheckDelayMs={0} intent={new URLSearchParams('try=sample')} />);
+      expect(await screen.findByText('Your collection (card list)')).toBeInTheDocument();
+      expect(mockSample).not.toHaveBeenCalled();
+    });
+
+    it('checks the example list for "try an example list", and shows it in the paste box', async () => {
+      render(<AdvisorPage recheckDelayMs={0} intent={new URLSearchParams('try=example')} />);
+      await waitFor(() => expect(mockCheckDeck).toHaveBeenCalledWith(expect.stringContaining('Krenko, Mob Boss'), 'commander', null, 'inventory'));
+      expect((screen.getByRole('textbox', { name: /Decklist/ }) as HTMLTextAreaElement).value).toContain('Krenko, Mob Boss');
+      expect(screen.getByLabelText('Format')).toHaveValue('commander');
+    });
+
+    it('opens on the paste tab for "paste my list"', async () => {
+      render(<AdvisorPage recheckDelayMs={0} intent={new URLSearchParams('tab=paste')} />);
+      expect(await screen.findByRole('textbox', { name: /Decklist/ })).toBeInTheDocument();
+    });
+
+    it('opens the import guide for "load my collection"', async () => {
+      render(<AdvisorPage recheckDelayMs={0} intent={new URLSearchParams('focus=import')} />);
+      const guide = await screen.findByRole('group', { name: /how do i get my collection/i });
+      expect(guide).toHaveAttribute('open');
+    });
+  });
+
+  it('does not offer an Arena sample collection for a paper format', async () => {
+    mockCheckDeck.mockResolvedValue({ ...completeCheck, format: 'commander', summary: { ...completeCheck.summary, ownedCards: 0 } });
+    render(<AdvisorPage recheckDelayMs={0} intent={new URLSearchParams('try=example')} />);
+    expect(await screen.findByText(/No collection loaded/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /try a sample collection/i })).not.toBeInTheDocument();
+  });
+
+  it('offers a sample collection right where a check says nothing is loaded', async () => {
+    const user = userEvent.setup();
+    mockSample.mockResolvedValue({
+      profile: 'newcomer', label: 'Newcomer', description: '', totalCards: 100, uniqueCards: 40,
+      collection: { cards: { a: 4 } },
+    });
+    render(<AdvisorPage recheckDelayMs={0} />);
+    await user.click(await screen.findByRole('button', { name: /Izzet Prowess/ }));
+    await screen.findByText(/No collection loaded/);
+    await user.click(screen.getByRole('button', { name: /try a sample collection/i }));
+    expect(await screen.findByText(/Sample collection: Newcomer/)).toBeInTheDocument();
+    await waitFor(() => expect(mockCheckArchetype).toHaveBeenLastCalledWith('standard', 'izzet-prowess', 0, expect.objectContaining({ sample: true }), 'inventory'));
   });
 
   it('shows the error when a check fails', async () => {

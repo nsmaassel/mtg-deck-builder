@@ -33,6 +33,8 @@ export interface AdvisorStatus {
   ready: boolean;
   /** The conversational agent; off when the server has no model configured. */
   agent?: { available: boolean; model?: string };
+  /** Whether "Explain this deck" is written by a model; without one it is not offered. */
+  explain?: { available: boolean };
   cards?: { count: number; builtAt: string; sourceUpdatedAt?: string };
   /** Commander Spellbook's combos; absent when the server has not built them. */
   combos?: { count: number; sourceUpdatedAt: string };

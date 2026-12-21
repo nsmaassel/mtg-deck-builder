@@ -161,10 +161,23 @@ export const api = {
       body: JSON.stringify({ collectionText }),
     }),
 
-  buildDeck: (collectionText: string | undefined, commanderName: string, mode: BuildMode = 'prefer-owned', budgetMaxPrice?: number, targetBracket?: Bracket) =>
+  /** `savedCards` is the deck advisor's collection (oracle id to count), sent when no collection text is. */
+  buildDeck: (
+    collectionText: string | undefined,
+    commanderName: string,
+    mode: BuildMode = 'prefer-owned',
+    budgetMaxPrice?: number,
+    targetBracket?: Bracket,
+    savedCards?: Record<string, number>,
+  ) =>
     request<BuildDeckResult>('/decks/build-from-commander', {
       method: 'POST',
-      body: JSON.stringify({ collectionText, commanderName, options: { mode, budgetMaxPrice, targetBracket } }),
+      body: JSON.stringify({
+        collectionText,
+        collection: savedCards ? { cards: savedCards } : undefined,
+        commanderName,
+        options: { mode, budgetMaxPrice, targetBracket },
+      }),
     }),
 
   explainDeck: (deck: BuildDeckResult['deck'], commanderName: string) =>

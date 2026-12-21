@@ -22,6 +22,8 @@ interface Props {
   onPickList?: (list: number) => void;
   activeList?: number;
   busy: boolean;
+  /** Loads a sample collection; offered in the notice shown when none is loaded. */
+  onTrySample?: () => void;
 }
 
 const BOARD_TITLES: Record<string, string> = {
@@ -209,7 +211,7 @@ function TunePanel({ tune, picked, hasCollection }: { tune: DeckTuneView; picked
   );
 }
 
-export function DeckCheckView({ check, context, hasCollection, craft, onCraftChange, onPickList, activeList = 0, busy }: Props) {
+export function DeckCheckView({ check, context, hasCollection, craft, onCraftChange, onPickList, activeList = 0, busy, onTrySample }: Props) {
   const [copied, setCopied] = useState(false);
   const { summary, plan } = check;
   const complete = summary.ownedCards === summary.totalCards;
@@ -268,7 +270,7 @@ export function DeckCheckView({ check, context, hasCollection, craft, onCraftCha
               )}
             </dd>
           </div>
-          {!complete && (
+          {!complete && hasCollection && (
             <div>
               <dt>Playable today</dt>
               <dd>
@@ -314,9 +316,17 @@ export function DeckCheckView({ check, context, hasCollection, craft, onCraftCha
       )}
 
       {!hasCollection && (
-        <p className="notice">
-          No collection loaded, so every card counts as missing. Load one above to see what you own and what could stand in.
-        </p>
+        <div className="notice">
+          <p>
+            No collection loaded, so every card counts as missing. The rule checks and combos below do not need one.
+            Load your collection above to see what you own and what could stand in.
+          </p>
+          {onTrySample && (
+            <div className="notice-actions">
+              <button type="button" className="btn btn-secondary" onClick={onTrySample}>Try a sample collection</button>
+            </div>
+          )}
+        </div>
       )}
 
       <div className="check-body">
@@ -342,8 +352,9 @@ export function DeckCheckView({ check, context, hasCollection, craft, onCraftCha
         </section>
 
         <aside className="check-plan" aria-label="A version you can build">
-          <h3>{complete ? 'You can build this deck' : 'A version you can build today'}</h3>
-          {!complete && (
+          <h3>{!hasCollection ? 'Copy this list' : complete ? 'You can build this deck' : 'A version you can build today'}</h3>
+          {/* With nothing owned every step would be an open slot, so only the list itself is offered. */}
+          {!complete && hasCollection && (
             <>
               <p className="plan-lede">
                 {missingCount} card{missingCount === 1 ? ' is' : 's are'} short. Each is crafted where a wildcard

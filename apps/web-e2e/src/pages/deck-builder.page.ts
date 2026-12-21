@@ -25,12 +25,12 @@ export class DeckBuilderPage {
     await this.page.goto('/#/commander');
   }
 
+  /** The collection box is optional and hidden until asked for. */
   async pasteCollection(collectionText: string) {
+    if (!(await this.collectionInput.isVisible())) {
+      await this.page.getByRole('button', { name: /paste a collection/i }).click();
+    }
     await this.collectionInput.fill(collectionText);
-  }
-
-  async skipCollection() {
-    await this.page.check('input[type=checkbox]');
   }
 
   async collectionHidden(): Promise<boolean> {
@@ -72,6 +72,7 @@ export class DeckBuilderPage {
   gapsSection() { return this.page.locator('.gaps-section'); }
   explainButton() { return this.page.locator('.explain-btn'); }
   errorMessage() { return this.page.locator('.error-banner, [role="alert"], .error-message'); }
+  formError() { return this.page.locator('.build-form [role="alert"]'); }
 
   async waitForDeck() {
     // Wait for deck header to appear (indicates build completed)

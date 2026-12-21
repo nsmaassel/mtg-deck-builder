@@ -10,10 +10,9 @@ A new or returning MTG player wants to get into Commander but doesn't have an MT
 
 ## Scenario: Build a deck with no collection — happy path
 
-**Given** I am on the deck builder page
-**And** I have not pasted a collection
-**When** I select "I'm new to Commander / Skip collection"
-**And** I enter "Krenko, Mob Boss" as the commander
+**Given** I am on the Commander Builder (from the start page, or `#/commander`)
+**Then** no collection is asked for: "Your cards" is marked optional and its box is hidden
+**When** I click the example commander "Krenko, Mob Boss" (or type a name and pick a suggestion, by mouse or keyboard)
 **And** I click "Build Deck"
 **Then** I should see a complete 100-card Commander deck
 **And** The deck should be built from the top recommendations for Krenko, and say it is built around Goblins
@@ -25,62 +24,76 @@ A new or returning MTG player wants to get into Commander but doesn't have an MT
 
 ## Scenario: Build a budget deck with no collection
 
-**Given** I am on the deck builder page
-**And** I select "I'm new to Commander / Skip collection"
+**Given** I am on the Commander Builder with no collection
 **And** I enter "Atraxa, Praetors' Voice" as the commander
 **And** I select "Budget" build mode
 **And** I set max price per card to $3.00
 **When** I click "Build Deck"
 **Then** I should see a complete 100-card Commander deck
-**And** The deck should prioritize owned cards (none) and budget unowned cards under $3
 **And** Unowned cards above $3 should be excluded from the deck
 **And** Gaps analysis should show the cards to get with their prices
 
 ---
 
-## Scenario: Still require commander when skipping collection
+## Scenario: A commander is still required
 
-**Given** I am on the deck builder page
-**And** I select "I'm new to Commander / Skip collection"
+**Given** I am on the Commander Builder
 **And** I leave the commander field empty
 **When** I click "Build Deck"
-**Then** I should see an error: "Please enter a commander name."
+**Then** I am asked to pick a commander, next to the button
+**And** the message goes as soon as I type a name
 
 ---
 
-## Scenario: Toggle back to collection mode
+## Scenario: Add a collection, if I like
 
-**Given** I am on the deck builder page
-**And** I select "I'm new to Commander / Skip collection"
-**And** I then uncheck "I'm new to Commander / Skip collection"
-**Then** The collection textarea should become required again
-**And** The submit should validate both collection and commander are filled
+**Given** I am on the Commander Builder
+**When** I click "Paste a collection" and paste a card list
+**Then** the cards I own come first in the build
+**And** "Only My Cards" becomes available as a build mode
+**And** the box links to the Deck Advisor's guide for getting a collection out of Arena
 
 ---
 
-## Scenario: Invalid collection text still rejected when provided
+## Scenario: Reuse the collection the Deck Advisor saved
 
-**Given** I am on the deck builder page
-**And** I do NOT select "I'm new to Commander / Skip collection"
-**And** I paste "this is not a valid collection!!!" into the collection textarea
+**Given** I loaded my own collection in the Deck Advisor (not a sample)
+**When** I open the Commander Builder
+**Then** I am offered "Use my saved collection (N cards, from the Deck Advisor)", unticked
+**When** I tick it and build
+**Then** the saved cards (oracle id to count) are sent with the build and count as owned
+**And** ids the card index does not know are skipped
+
+---
+
+## Scenario: Invalid collection text is still rejected when provided
+
+**Given** I pasted "this is not a valid collection!!!" as my collection
 **And** I enter "Krenko, Mob Boss" as the commander
 **When** I click "Build Deck"
-**Then** I should see an error about invalid collection format
+**Then** I see an error about the collection format, next to the button
 **And** No deck should be built
 
 ---
 
-## Scenario: Owned-only mode is not offered to new players
+## Scenario: Owned-only mode needs a collection
 
-**Given** I am on the deck builder page
-**And** I select "I'm new to Commander / Skip collection"
-**Then** The "Only My Cards" build mode should be hidden
-**And** If I had selected it previously, the mode should reset to a usable default
+**Given** I have not added a collection
+**Then** The "Only My Cards" build mode is not offered, and the hint says it appears once I add one
+**And** If I had selected it and then removed the collection, the mode falls back to "Balanced"
+
+---
+
+## Scenario: No AI promises when the server has no model
+
+**Given** the server has no model key (`/api/advisor/status` reports `explain.available: false`)
+**Then** the "How it works" guide does not promise a written walkthrough
+**And** a built deck has no "Explain this deck (AI)" button
 
 ---
 
 ## Scenario: Onboarding guide is visible
 
-**Given** I am on the deck builder page
+**Given** I am on the Commander Builder
 **Then** I should see a "How it works" guide explaining the three steps
-**And** The guide should mention that a collection is optional for new players
+**And** The guide should say a collection is optional

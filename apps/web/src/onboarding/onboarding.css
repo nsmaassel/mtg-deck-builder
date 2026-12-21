@@ -1,0 +1,37 @@
+/* First-run screens. Layout only: colours and type come from the app's tokens in styles.css. */
+.start { color: var(--ink); }
+.start-intro { margin-bottom: 1.25rem; }
+.start-actions .btn { display: inline-block; }
+.start-intro h2 { font-size: 1.5rem; margin-bottom: 0.35rem; }
+.start-paths { display: grid; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); gap: 1rem; }
+.start-path { display: flex; flex-direction: column; gap: 0.65rem; }
+.start-path h3 { font-size: 1.15rem; }
+.start-path p { line-height: 1.5; }
+.start-kicker { font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--ink-faint); }
+.start-needs { font-size: 0.85rem; color: var(--ink-soft); }
+.start-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: auto; padding-top: 0.25rem; }
+.start-actions a, .start-chips a { text-decoration: none; }
+.start-chips, .example-commanders { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; }
+.example-commanders { margin-top: 0.6rem; }
+.chip-btn {
+  display: inline-block; padding: 0.3rem 0.7rem; border-radius: 999px; font: inherit; font-size: 0.85rem;
+  border: 1px solid var(--line); background: transparent; color: var(--ink); cursor: pointer;
+}
+.chip-btn:hover { background: var(--surface-hover); }
+.start-limits { margin-top: 1.25rem; font-size: 0.85rem; color: var(--ink-faint); line-height: 1.5; }
+
+/* Commander suggestions are buttons, so they can be reached from the keyboard. */
+.suggestions li { padding: 0; }
+.suggestion { display: block; width: 100%; text-align: left; padding: 0.5rem 0.75rem; background: none; border: none; color: inherit; font: inherit; cursor: pointer; }
+.suggestion:hover, .suggestion:focus-visible { background: var(--surface-hover); }
+.collection-choice { border: none; display: flex; flex-direction: column; gap: 0.5rem; align-items: flex-start; }
+.collection-choice legend { font-weight: 600; margin-bottom: 0.5rem; color: var(--accent-text); }
+.collection-choice textarea { width: 100%; }
+
+/* Advisor import guide. */
+.howto-steps { display: grid; gap: 0.75rem; margin-top: 0.5rem; }
+.howto-steps h4 { font-size: 0.9rem; margin-bottom: 0.2rem; }
+.howto-steps code { word-break: break-all; }
+.notice-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; margin-top: 0.5rem; }
+.app-title { color: inherit; text-decoration: none; }
+.notice p { line-height: 1.5; }

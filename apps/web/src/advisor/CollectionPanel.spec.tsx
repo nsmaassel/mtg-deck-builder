@@ -124,6 +124,36 @@ describe('CollectionPanel', () => {
     await user.click(screen.getByRole('button', { name: 'Import' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('None of the input matched');
     expect(onChange).not.toHaveBeenCalled();
+    // The next step is to find the right file, so the guide opens.
+    expect(screen.getByRole('group', { name: /how do i get my collection/i })).toHaveAttribute('open');
+  });
+
+  it('explains where each kind of file comes from, for Windows and Mac', async () => {
+    const user = userEvent.setup();
+    renderPanel();
+    await user.click(screen.getByText('How do I get my collection out of Arena?'));
+    const guide = screen.getByRole('group', { name: /how do i get my collection/i });
+    expect(guide).toHaveTextContent(/Untapped\.gg/);
+    expect(guide).toHaveTextContent(/Detailed Logs/);
+    expect(guide).toHaveTextContent('%USERPROFILE%\\AppData\\LocalLow\\Wizards Of The Coast\\MTGA\\Player.log');
+    expect(guide).toHaveTextContent('~/Library/Logs/Wizards Of The Coast/MTGA/Player.log');
+  });
+
+  it('opens the guide straight away when asked to, even with a collection loaded', () => {
+    const { unmount } = render(<CollectionPanel collection={null} onChange={vi.fn()} onSavedDecks={vi.fn()} guideOpen />);
+    expect(screen.getByRole('group', { name: /how do i get my collection/i })).toHaveAttribute('open');
+    unmount();
+    render(<CollectionPanel collection={loaded} onChange={vi.fn()} onSavedDecks={vi.fn()} guideOpen />);
+    expect(screen.getByRole('group', { name: /how do i get my collection/i })).toHaveAttribute('open');
+  });
+
+  it('leaves the guide closed when a sample fails to load', async () => {
+    const user = userEvent.setup();
+    mockSample.mockRejectedValue(new Error('Service unavailable'));
+    renderPanel();
+    await user.click(screen.getByRole('button', { name: /Newcomer/ }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Service unavailable');
+    expect(screen.getByRole('group', { name: /how do i get my collection/i })).not.toHaveAttribute('open');
   });
 
   it('summarises a loaded collection and lets the wildcards be edited', async () => {

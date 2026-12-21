@@ -2,7 +2,7 @@
 
 **Journey ID:** J-011  
 **Business Value:** MTG Arena has no collection export, so players arrive with whatever their tracker writes. Accepting those files as they are removes the biggest hurdle to using the advisor.  
-**Test Files:** `libs/collection/src/lib/import/*.spec.ts`, `apps/api/src/routes/advisor.integration.spec.ts`  
+**Test Files:** `libs/collection/src/lib/import/*.spec.ts`, `apps/api/src/routes/advisor.integration.spec.ts`, `apps/web/src/advisor/CollectionPanel.spec.tsx`, `apps/web-e2e/src/journeys/first-run.spec.ts`  
 **Tags:** `@smoke @regression`
 
 ---
@@ -45,6 +45,17 @@ Feature: Collection import
     When I pick a made-up collection profile
     Then a clearly labelled sample collection is loaded
     And I can edit the wildcard counts by hand
+
+  Scenario: Find out where my collection file is
+    When I open "How do I get my collection out of Arena?"
+    Then I see what Untapped.gg, other trackers and Player.log each give me
+    And the Player.log path for both Windows and Mac
+    And the guide is already open when I came from "Load my collection" on the start page
+
+  Scenario: A file that does not import
+    Given I import text that matches no collection format or card
+    Then I see the server's explanation
+    And the guide to getting a collection out of Arena opens
 
   Scenario: The collection stays with me
     When I reload the page

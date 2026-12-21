@@ -303,10 +303,12 @@ describe('DeckView', () => {
     expect(credit.querySelector('a')).toHaveAttribute('href', 'https://scryfall.com');
   });
 
-  // 10. AI explain button visible
-  it('shows AI explain button', () => {
-    render(<DeckView result={makeResult()} />);
-    expect(document.querySelector('.explain-btn')).not.toBeNull();
+  // 10. AI explain button visible only when the page can explain
+  it('shows the explain button when an explanation can be asked for, and not otherwise', () => {
+    const { unmount } = render(<DeckView result={makeResult()} />);
+    expect(screen.queryByRole('button', { name: /explain/i })).not.toBeInTheDocument();
+    unmount();
+    render(<DeckView result={makeResult()} onExplain={vi.fn()} />);
     expect(screen.getByRole('button', { name: /explain/i })).toBeInTheDocument();
   });
 
@@ -339,14 +341,14 @@ describe('DeckView', () => {
 
   // 14. Button shows "Analyzing..." when explaining prop is true
   it('shows "Analyzing..." and is disabled when explaining is true', () => {
-    render(<DeckView result={makeResult()} explaining={true} />);
+    render(<DeckView result={makeResult()} onExplain={vi.fn()} explaining={true} />);
     const btn = screen.getByRole('button', { name: /analyzing/i });
     expect(btn).toBeDisabled();
   });
 
   // 15. Explanation text shown when explanation prop provided
   it('shows AI explanation text when explanation prop is provided', () => {
-    render(<DeckView result={makeResult()} explanation="This deck uses proliferate synergies..." />);
+    render(<DeckView result={makeResult()} onExplain={vi.fn()} explanation="This deck uses proliferate synergies..." />);
     expect(screen.getByText(/proliferate synergies/i)).toBeInTheDocument();
   });
 

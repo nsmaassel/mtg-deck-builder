@@ -248,6 +248,7 @@ export function DeckView({ result, onExplain, explaining, explanation }: DeckVie
         </section>
       )}
 
+      {onExplain && (
       <div className="ai-section">
         <button
           onClick={onExplain}
@@ -263,6 +264,7 @@ export function DeckView({ result, onExplain, explaining, explanation }: DeckVie
           </div>
         )}
       </div>
+      )}
 
       <DataCredit />
     </div>

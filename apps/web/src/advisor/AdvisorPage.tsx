@@ -10,12 +10,13 @@ import type {
   StoredCollection,
 } from './api';
 import { ChatPanel } from './ChatPanel';
-import { CollectionPanel } from './CollectionPanel';
+import { CollectionPanel, storedSample } from './CollectionPanel';
 import { CombosPanel } from './Combos';
 import { DeckCheckView } from './DeckCheckView';
 import { DeckPaste } from './DeckPaste';
 import { MetaBrowser } from './MetaBrowser';
 import { loadCollection, saveCollection } from './storage';
+import { EXAMPLE_LIST } from '../onboarding/examples';
 
 type Selection =
   | { kind: 'meta'; format: string; archetypeId: string; list: number }
@@ -32,19 +33,28 @@ const RECHECK_DELAY_MS = 400;
 interface Props {
   /** Overridable so tests do not wait on the debounce. */
   recheckDelayMs?: number;
+  /**
+   * What the visitor came from the start page to do: `try=sample` loads a sample collection,
+   * `try=example` checks the example list, `tab=paste` opens the paste box and `focus=import`
+   * opens the guide to getting a collection out of Arena.
+   */
+  intent?: URLSearchParams;
 }
 
 const FORMAT_LABELS: Record<string, string> = { standard: 'Standard', pioneer: 'Pioneer', modern: 'Modern' };
 
-export function AdvisorPage({ recheckDelayMs = RECHECK_DELAY_MS }: Props = {}) {
+export function AdvisorPage({ recheckDelayMs = RECHECK_DELAY_MS, intent }: Props = {}) {
+  const tryExample = intent?.get('try') === 'example';
   const [status, setStatus] = useState<AdvisorStatus | null>(null);
   const [statusError, setStatusError] = useState<string | null>(null);
   const [collection, setCollection] = useState<StoredCollection | null>(() => loadCollection());
   const [savedDecks, setSavedDecks] = useState<SavedDeck[]>([]);
-  const [tab, setTab] = useState<'meta' | 'paste'>('meta');
+  const [tab, setTab] = useState<'meta' | 'paste'>(tryExample || intent?.get('tab') === 'paste' ? 'paste' : 'meta');
   const [metaFormat, setMetaFormat] = useState<string | null>(null);
   const [meta, setMeta] = useState<MetaView | null>(null);
-  const [selection, setSelection] = useState<Selection | null>(null);
+  const [selection, setSelection] = useState<Selection | null>(
+    tryExample ? { kind: 'paste', deckText: EXAMPLE_LIST.text, format: EXAMPLE_LIST.format, title: EXAMPLE_LIST.title } : null,
+  );
   const [craft, setCraft] = useState<CraftMode>('inventory');
   const [result, setResult] = useState<Result | null>(null);
   const [busy, setBusy] = useState(false);
@@ -65,6 +75,31 @@ export function AdvisorPage({ recheckDelayMs = RECHECK_DELAY_MS }: Props = {}) {
     setCollection(next);
     saveCollection(next);
   }, []);
+
+  const loadSample = useCallback((onlyIfEmpty = false) => {
+    let stale = false;
+    advisorApi.sample('newcomer')
+      .then(sample => {
+        // A collection imported while the sample was on its way wins.
+        if (stale || (onlyIfEmpty && loadCollection() !== null)) return;
+        setSavedDecks([]);
+        updateCollection(storedSample(sample));
+      })
+      .catch(err => { if (!stale) setError(describeError(err)); });
+    return () => { stale = true; };
+  }, [updateCollection]);
+
+  // A "try" from the start page happens once: a reload of the page should not load or check it again.
+  useEffect(() => {
+    if (intent?.has('try')) window.history.replaceState?.(null, '', '#/advisor');
+  }, [intent]);
+
+  // "Try it with a sample collection" from the start page; a collection already loaded is kept.
+  const wantsSample = intent?.get('try') === 'sample';
+  useEffect(() => {
+    if (wantsSample && loadCollection() === null) return loadSample(true);
+    return undefined;
+  }, [wantsSample, loadSample]);
 
   // The meta list is re-sorted against the collection whenever either changes.
   useEffect(() => {
@@ -105,16 +140,21 @@ export function AdvisorPage({ recheckDelayMs = RECHECK_DELAY_MS }: Props = {}) {
   };
 
   if (statusError) {
-    return <p className="error-banner" role="alert">The deck advisor could not be reached: {statusError}</p>;
-  }
-  if (!status) return <p className="loading">Loading the card pool…</p>;
-  if (!status.ready) {
     return (
       <p className="error-banner" role="alert">
-        The deck advisor has no card data on this server yet. Run <code>pnpm data:cards</code> and restart the API.
+        The deck advisor could not be reached ({statusError}). Check your connection and reload the page.
       </p>
     );
   }
+  if (!status) return <p className="loading" aria-live="polite">Loading the card pool…</p>;
+  if (!status.ready) {
+    return (
+      <p className="error-banner" role="alert">
+        The deck advisor is not ready: its card data is not loaded on this server yet. Try again later.
+      </p>
+    );
+  }
+  const chatAvailable = status.agent?.available === true;
 
   const sources = status.meta.find(m => m.format === metaFormat)?.sources ?? [];
 
@@ -128,9 +168,14 @@ export function AdvisorPage({ recheckDelayMs = RECHECK_DELAY_MS }: Props = {}) {
         </p>
       </section>
 
-      <CollectionPanel collection={collection} onChange={updateCollection} onSavedDecks={setSavedDecks} />
+      <CollectionPanel
+        collection={collection}
+        onChange={updateCollection}
+        onSavedDecks={setSavedDecks}
+        guideOpen={intent?.get('focus') === 'import'}
+      />
 
-      <ChatPanel collection={collection} available={status.agent?.available === true} />
+      {chatAvailable && <ChatPanel collection={collection} available />}
 
       <section className="panel" aria-labelledby="deck-heading">
         <div className="panel-head">
@@ -174,6 +219,8 @@ export function AdvisorPage({ recheckDelayMs = RECHECK_DELAY_MS }: Props = {}) {
 
         {tab === 'paste' && (
           <DeckPaste
+            initialText={tryExample ? EXAMPLE_LIST.text : undefined}
+            initialFormat={tryExample ? EXAMPLE_LIST.format : undefined}
             formats={status.formats}
             savedDecks={savedDecks}
             busy={busy}
@@ -196,6 +243,7 @@ export function AdvisorPage({ recheckDelayMs = RECHECK_DELAY_MS }: Props = {}) {
               activeList={selection?.kind === 'meta' ? selection.list : 0}
               onPickList={selection?.kind === 'meta' ? list => setSelection({ ...selection, list }) : undefined}
               busy={busy}
+              onTrySample={status.formats.find(f => f.key === result.check.format)?.onArena ? () => { loadSample(); } : undefined}
             />
           </section>
         )}
@@ -222,6 +270,7 @@ export function AdvisorPage({ recheckDelayMs = RECHECK_DELAY_MS }: Props = {}) {
         <p>
           Not affiliated with Wizards of the Coast. Your collection stays in this browser; the server keeps nothing between requests.
         </p>
+        {!chatAvailable && <p>Chat with the advisor is switched off on this server; every check on this page works without it.</p>}
       </footer>
     </div>
   );

@@ -1,5 +1,6 @@
+import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { BuildForm } from './BuildForm';
 
@@ -26,9 +27,23 @@ const SAMPLE_COLLECTION = `1 Sol Ring
 4 Plains
 4 Island`;
 
-function renderForm(onResult = vi.fn(), onError = vi.fn()) {
-  return render(<BuildForm onResult={onResult} onError={onError} />);
+const SAVED = { cards: { 'oracle-sol-ring': 1, 'oracle-goblin-chieftain': 2 }, uniqueCards: 2, label: 'Your collection (tracker export)' };
+
+const BUILT = {
+  deck: { commander: { name: 'Krenko, Mob Boss' }, slots: {}, totalCards: 100 },
+  analysis: { averageCmc: 2.5, topPicksCoveragePercent: 40, themes: [], colorDistribution: {}, commanderName: 'Krenko', manaCurve: {} },
+  gaps: { missingCards: [], budgetUpgrades: [], premiumUpgrades: [] },
+  powerLevel: { bracket: 2, score: 4, label: 'Battlecruiser', signals: { gameChangers: [], tutors: [], massLandDenial: [], extraTurns: [], avgCmc: 2.5, interactionCount: 8, topPicksCoverage: 40, fastManaRatio: 0.05, twoCardComboCount: 0 }, explanation: [], targetSuggestions: [] },
+};
+
+function renderForm(props: Partial<React.ComponentProps<typeof BuildForm>> = {}) {
+  const onResult = props.onResult ?? vi.fn();
+  render(<BuildForm onResult={onResult} {...props} />);
+  return { onResult };
 }
+
+const modeOptions = () =>
+  Array.from((screen.getByRole('combobox', { name: /build mode/i }) as HTMLSelectElement).options).map(o => o.value);
 
 describe('BuildForm', () => {
   beforeEach(() => {
@@ -36,10 +51,8 @@ describe('BuildForm', () => {
     mockSearchCommanders.mockResolvedValue({ commanders: [] });
   });
 
-  // 1. Renders all expected elements
-  it('renders skip-collection checkbox, commander input, mode select, bracket select and submit button', () => {
+  it('renders commander input, mode select, bracket select and submit button', () => {
     renderForm();
-    expect(screen.getByRole('checkbox', { name: /i'm new to commander/i })).toBeInTheDocument();
     expect(screen.getByRole('textbox', { name: /commander/i })).toBeInTheDocument();
     expect(screen.getByRole('combobox', { name: /build mode/i })).toBeInTheDocument();
     expect(screen.getByRole('combobox', { name: /target power level/i })).toBeInTheDocument();
@@ -54,91 +67,119 @@ describe('BuildForm', () => {
     expect(named[3]).toContain('no land denial');
   });
 
-  // 1b. Renders the onboarding guide
-  it('renders the onboarding "How it works" guide', () => {
+  it('renders the "How it works" guide, which says a collection is optional', () => {
     renderForm();
     expect(screen.getByRole('heading', { name: /how it works/i })).toBeInTheDocument();
     expect(screen.getByText(/choose your commander/i)).toBeInTheDocument();
     expect(screen.getByText(/full 100-card deck/i)).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: /how it works/i })).toHaveTextContent(/optional/i);
   });
 
-  // 1b'. Says where the recommendations come from
+  it('promises a written walkthrough only when the server can write one', () => {
+    const { unmount } = render(<BuildForm onResult={vi.fn()} />);
+    expect(screen.getByRole('region', { name: /how it works/i })).not.toHaveTextContent(/AI|walkthrough/);
+    unmount();
+    render(<BuildForm onResult={vi.fn()} explainAvailable />);
+    expect(screen.getByRole('region', { name: /how it works/i })).toHaveTextContent(/walkthrough/);
+  });
+
   it('credits Scryfall for the card data and says the recommendations are its own', () => {
     renderForm();
     const credit = document.querySelector('.data-credit')!;
     expect(credit).toHaveTextContent('Card data and tags: Scryfall');
     expect(credit).toHaveTextContent('they are not play statistics for your commander');
-    expect(
-      screen.getByText('Build a deck purely from our recommendations for your commander — no MTG Arena export needed.'),
-    ).toBeInTheDocument();
   });
 
-  // 1c. Owned-only mode is available by default
-  it('shows the owned-only mode option by default', () => {
-    renderForm();
-    const modeSelect = screen.getByRole('combobox', { name: /build mode/i }) as HTMLSelectElement;
-    const options = Array.from(modeSelect.options).map(o => o.value);
-    expect(options).toContain('owned-only');
+  describe('with no collection (the default)', () => {
+    it('needs only a commander: no collection box, and owned-only is not offered', () => {
+      renderForm();
+      expect(screen.queryByRole('textbox', { name: /collection/i })).not.toBeInTheDocument();
+      expect(modeOptions()).not.toContain('owned-only');
+    });
+
+    it('builds with no collection', async () => {
+      mockBuildDeck.mockResolvedValue(BUILT);
+      const { onResult } = renderForm();
+      await userEvent.type(screen.getByRole('textbox', { name: /commander/i }), 'Krenko, Mob Boss');
+      await userEvent.click(screen.getByRole('button', { name: /build deck/i }));
+      await waitFor(() => expect(mockBuildDeck).toHaveBeenCalledWith('', 'Krenko, Mob Boss', 'prefer-owned', undefined, undefined, undefined));
+      expect(onResult).toHaveBeenCalled();
+    });
+
+    it('asks for a commander next to the button, and clears the message once one is typed', async () => {
+      renderForm();
+      await userEvent.click(screen.getByRole('button', { name: /build deck/i }));
+      expect(screen.getByRole('alert')).toHaveTextContent(/commander/i);
+      expect(mockBuildDeck).not.toHaveBeenCalled();
+      await userEvent.type(screen.getByRole('textbox', { name: /commander/i }), 'K');
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    });
+
+    it('shows a failed build next to the button', async () => {
+      mockBuildDeck.mockRejectedValue(new Error('Commander not found'));
+      renderForm();
+      await userEvent.type(screen.getByRole('textbox', { name: /commander/i }), 'Nobody');
+      await userEvent.click(screen.getByRole('button', { name: /build deck/i }));
+      expect(await screen.findByRole('alert')).toHaveTextContent('Commander not found');
+    });
   });
 
-  // 1d. Owned-only mode is hidden when skip-collection is checked, and mode resets
-  it('hides owned-only mode when skip-collection is checked and resets a previously selected owned-only mode', () => {
-    renderForm();
-    const modeSelect = screen.getByRole('combobox', { name: /build mode/i });
-    fireEvent.change(modeSelect, { target: { value: 'owned-only' } });
-    expect((modeSelect as HTMLSelectElement).value).toBe('owned-only');
+  describe('example commanders and suggestions', () => {
+    it('fills the commander from an example', async () => {
+      renderForm();
+      await userEvent.click(screen.getByRole('button', { name: 'Krenko, Mob Boss' }));
+      expect(screen.getByRole('textbox', { name: /commander/i })).toHaveValue('Krenko, Mob Boss');
+    });
 
-    const checkbox = screen.getByRole('checkbox', { name: /i'm new to commander/i });
-    fireEvent.click(checkbox);
+    it('starts with the commander it was opened with', () => {
+      renderForm({ initialCommander: 'Atraxa, Praetors\' Voice' });
+      expect(screen.getByRole('textbox', { name: /commander/i })).toHaveValue('Atraxa, Praetors\' Voice');
+    });
 
-    const options = Array.from((modeSelect as HTMLSelectElement).options).map(o => o.value);
-    expect(options).not.toContain('owned-only');
-    expect((modeSelect as HTMLSelectElement).value).toBe('prefer-owned');
+    it('offers suggestions as buttons, so they can be picked from the keyboard', async () => {
+      mockSearchCommanders.mockResolvedValue({ commanders: [{ name: 'Krenko, Tin Street Kingpin' }] });
+      renderForm();
+      await userEvent.type(screen.getByRole('textbox', { name: /commander/i }), 'Kren');
+      const suggestion = await screen.findByRole('button', { name: 'Krenko, Tin Street Kingpin' });
+      suggestion.focus();
+      await userEvent.keyboard('{Enter}');
+      expect(screen.getByRole('textbox', { name: /commander/i })).toHaveValue('Krenko, Tin Street Kingpin');
+    });
   });
 
-  // 2. Collection textarea is hidden when skip-collection is checked
-  it('hides collection textarea when skip-collection is checked', () => {
-    renderForm();
-    expect(screen.getByRole('textbox', { name: /collection/i })).toBeInTheDocument();
+  describe('adding a collection', () => {
+    it('reveals a collection box on request and sends what is pasted; owned-only is then offered', async () => {
+      mockBuildDeck.mockResolvedValue(BUILT);
+      renderForm();
+      await userEvent.click(screen.getByRole('button', { name: /paste a collection/i }));
+      await userEvent.type(screen.getByRole('textbox', { name: /collection/i }), SAMPLE_COLLECTION);
+      expect(modeOptions()).toContain('owned-only');
+      await userEvent.type(screen.getByRole('textbox', { name: /commander/i }), 'Krenko, Mob Boss');
+      await userEvent.click(screen.getByRole('button', { name: /build deck/i }));
+      await waitFor(() => expect(mockBuildDeck).toHaveBeenCalledWith(expect.stringContaining('Sol Ring'), 'Krenko, Mob Boss', 'prefer-owned', undefined, undefined, undefined));
+    });
 
-    const checkbox = screen.getByRole('checkbox', { name: /i'm new to commander/i });
-    fireEvent.click(checkbox);
+    it('offers the collection saved by the deck advisor, unticked, and sends its cards when ticked', async () => {
+      mockBuildDeck.mockResolvedValue(BUILT);
+      renderForm({ savedCollection: SAVED });
+      const use = screen.getByRole('checkbox', { name: /use my saved collection/i });
+      expect(use).not.toBeChecked();
+      expect(modeOptions()).not.toContain('owned-only');
 
-    expect(screen.queryByRole('textbox', { name: /collection/i })).not.toBeInTheDocument();
-  });
+      await userEvent.click(use);
+      expect(modeOptions()).toContain('owned-only');
+      await userEvent.type(screen.getByRole('textbox', { name: /commander/i }), 'Krenko, Mob Boss');
+      await userEvent.click(screen.getByRole('button', { name: /build deck/i }));
+      await waitFor(() => expect(mockBuildDeck).toHaveBeenCalledWith('', 'Krenko, Mob Boss', 'prefer-owned', undefined, undefined, SAVED.cards));
+    });
 
-  // 3. Collection textarea shown when skip-collection is unchecked
-  it('shows collection textarea when skip-collection is unchecked', () => {
-    renderForm();
-    const checkbox = screen.getByRole('checkbox', { name: /i'm new to commander/i });
-    fireEvent.click(checkbox);
-    expect(screen.queryByRole('textbox', { name: /collection/i })).not.toBeInTheDocument();
-
-    fireEvent.click(checkbox);
-    expect(screen.getByRole('textbox', { name: /collection/i })).toBeInTheDocument();
-  });
-
-  // 4. Validation error when skip-collection unchecked and both fields empty
-  it('calls onError when collection and commander are empty on submit (no skip)', async () => {
-    const onError = vi.fn();
-    renderForm(vi.fn(), onError);
-    const submitBtn = screen.getByRole('button', { name: /build deck/i });
-    await userEvent.click(submitBtn);
-    expect(onError).toHaveBeenCalledWith(expect.stringMatching(/collection|skip/i));
-    expect(mockBuildDeck).not.toHaveBeenCalled();
-  });
-
-  // 5. Validation error when skip-collection checked but commander empty
-  it('calls onError when commander is empty but skip-collection is checked', async () => {
-    const onError = vi.fn();
-    renderForm(vi.fn(), onError);
-    const checkbox = screen.getByRole('checkbox', { name: /i'm new to commander/i });
-    await userEvent.click(checkbox);
-
-    const submitBtn = screen.getByRole('button', { name: /build deck/i });
-    await userEvent.click(submitBtn);
-    expect(onError).toHaveBeenCalledWith(expect.stringMatching(/commander/i));
-    expect(mockBuildDeck).not.toHaveBeenCalled();
+    it('falls back to a usable mode when the collection is taken away', async () => {
+      renderForm({ savedCollection: SAVED });
+      await userEvent.click(screen.getByRole('checkbox', { name: /use my saved collection/i }));
+      await userEvent.selectOptions(screen.getByRole('combobox', { name: /build mode/i }), 'owned-only');
+      await userEvent.click(screen.getByRole('checkbox', { name: /use my saved collection/i }));
+      expect((screen.getByRole('combobox', { name: /build mode/i }) as HTMLSelectElement).value).toBe('prefer-owned');
+    });
   });
 
   // 6. Budget input shown when mode = 'budget'
@@ -164,79 +205,13 @@ describe('BuildForm', () => {
     expect(screen.queryByLabelText(/max price/i)).not.toBeInTheDocument();
   });
 
-  // 8. Submit calls api.buildDeck with collectionText when not skipping
-  it('calls api.buildDeck with collectionText when not skipping collection', async () => {
-    mockBuildDeck.mockResolvedValue({
-      deck: { commander: { name: 'Krenko, Mob Boss' }, slots: {}, totalCards: 100 },
-      analysis: { averageCmc: 2.5, topPicksCoveragePercent: 40, themes: [], colorDistribution: {}, commanderName: 'Krenko', manaCurve: {} },
-      gaps: { missingCards: [], budgetUpgrades: [], premiumUpgrades: [] },
-      powerLevel: { bracket: 2, score: 4, label: 'Battlecruiser', signals: { gameChangers: [], tutors: [], massLandDenial: [], extraTurns: [], avgCmc: 2.5, interactionCount: 8, topPicksCoverage: 40, fastManaRatio: 0.05, twoCardComboCount: 0 }, explanation: [], targetSuggestions: [] },
-    });
-
-    const onResult = vi.fn();
-    renderForm(onResult);
-
-    const collectionInput = screen.getByRole('textbox', { name: /collection/i });
-    const commanderInput = screen.getByRole('textbox', { name: /commander/i });
-
-    await userEvent.type(collectionInput, SAMPLE_COLLECTION);
-    await userEvent.type(commanderInput, 'Krenko, Mob Boss');
-    await userEvent.click(screen.getByRole('button', { name: /build deck/i }));
-
-    await waitFor(() => {
-      expect(mockBuildDeck).toHaveBeenCalledWith(
-        expect.stringContaining('Sol Ring'),
-        'Krenko, Mob Boss',
-        'prefer-owned',
-        undefined,
-        undefined,
-      );
-    });
-    expect(onResult).toHaveBeenCalled();
-  });
-
-  // 9. Submit calls api.buildDeck with empty string when skipping collection
-  it('calls api.buildDeck with empty string when skipping collection', async () => {
-    mockBuildDeck.mockResolvedValue({
-      deck: { commander: { name: 'Krenko, Mob Boss' }, slots: {}, totalCards: 100 },
-      analysis: { averageCmc: 2.5, topPicksCoveragePercent: 0, themes: [], colorDistribution: {}, commanderName: 'Krenko', manaCurve: {} },
-      gaps: { missingCards: [], budgetUpgrades: [], premiumUpgrades: [] },
-      powerLevel: { bracket: 2, score: 4, label: 'Battlecruiser', signals: { gameChangers: [], tutors: [], massLandDenial: [], extraTurns: [], avgCmc: 2.5, interactionCount: 8, topPicksCoverage: 0, fastManaRatio: 0.05, twoCardComboCount: 0 }, explanation: [], targetSuggestions: [] },
-    });
-
-    const onResult = vi.fn();
-    renderForm(onResult);
-
-    const commanderInput = screen.getByRole('textbox', { name: /commander/i });
-    const checkbox = screen.getByRole('checkbox', { name: /i'm new to commander/i });
-
-    await userEvent.click(checkbox);
-    await userEvent.type(commanderInput, 'Krenko, Mob Boss');
-    await userEvent.click(screen.getByRole('button', { name: /build deck/i }));
-
-    await waitFor(() => {
-      expect(mockBuildDeck).toHaveBeenCalledWith(
-        '',
-        'Krenko, Mob Boss',
-        'prefer-owned',
-        undefined,
-        undefined,
-      );
-    });
-    expect(onResult).toHaveBeenCalled();
-  });
-
   // 10. Loading state
   it('shows "Building deck..." on submit button while building', async () => {
     let resolvePromise!: (v: unknown) => void;
     mockBuildDeck.mockReturnValue(new Promise(res => { resolvePromise = res; }));
 
     renderForm();
-    const collectionInput = screen.getByRole('textbox', { name: /collection/i });
-    const commanderInput = screen.getByRole('textbox', { name: /commander/i });
-
-    await userEvent.type(collectionInput, SAMPLE_COLLECTION);
-    await userEvent.type(commanderInput, 'Krenko, Mob Boss');
+    await userEvent.type(screen.getByRole('textbox', { name: /commander/i }), 'Krenko, Mob Boss');
 
     const submitBtn = screen.getByRole('button', { name: /build deck/i });
     await userEvent.click(submitBtn);
