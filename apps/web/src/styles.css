@@ -41,12 +41,13 @@ a:hover { color: var(--link-hover); }
 }
 .app-nav a:hover { color: var(--ink); }
 .app-nav a.is-active { color: var(--ink); border-bottom-color: var(--accent); }
-.view-lede { color: var(--ink-soft); font-size: var(--text-lg); line-height: 1.4; margin-bottom: var(--space-5); max-width: 62ch; }
+/* The Commander Builder is one column; its lede and form share a centred measure. */
+.view-lede { color: var(--ink-soft); font-size: var(--text-lg); line-height: 1.4; margin: 0 auto var(--space-5); max-width: 720px; }
 
 .app-main { padding: var(--space-6) 0 var(--space-8); }
 
 /* Build form */
-.build-form { max-width: 720px; }
+.build-form { max-width: 720px; margin: 0 auto; }
 .form-group { margin-bottom: var(--space-5); }
 .form-group label { display: block; font-weight: 600; margin-bottom: var(--space-2); color: var(--ink); }
 textarea, input[type="text"], input[type="number"], select {
@@ -73,7 +74,7 @@ textarea { resize: vertical; }
 .build-btn:active:not(:disabled), .explain-btn:active:not(:disabled), .btn:active:not(:disabled) { transform: scale(0.98); }
 .build-btn { background: var(--accent); color: var(--accent-ink); }
 .build-btn:hover:not(:disabled) { background: var(--accent-hover); }
-.build-btn:disabled { opacity: 0.6; cursor: not-allowed; }
+.build-btn:disabled, .btn:not(.btn-secondary):disabled { background: var(--surface-sunken); color: var(--ink-faint); border-color: var(--line); opacity: 1; cursor: not-allowed; }
 
 .mode-select { cursor: pointer; }
 .budget-group small { display: block; margin-top: var(--space-1); color: var(--ink-faint); font-size: var(--text-xs); }
@@ -199,7 +200,8 @@ textarea { resize: vertical; }
 .form-hint { display: block; margin-top: var(--space-1); color: var(--ink-faint); font-size: var(--text-xs); }
 
 /* Checkbox for skip collection */
-.checkbox-label {
+/* Doubled with .form-group so it outranks `.form-group label { display: block }`. */
+.form-group .checkbox-label, .checkbox-label {
   display: flex;
   align-items: center;
   gap: var(--space-2);
