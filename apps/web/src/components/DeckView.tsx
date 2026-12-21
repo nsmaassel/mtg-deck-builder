@@ -1,5 +1,6 @@
 import React from 'react';
-import type { BuildDeckResult, Bracket, BracketMethod, Reference } from '../api';
+import type { BuildDeckResult, BracketMethod, Reference } from '../api';
+import { ColorPips } from '../advisor/bits';
 import { DataCredit, POPULARITY_TOOLTIP, popularityLabel } from './DataCredit';
 
 const TOP_PICKS_TOOLTIP = 'Of the cards we would pick for this commander with every card available, the share that is in this deck';
@@ -14,25 +15,13 @@ interface DeckViewProps {
 }
 
 const SLOT_LABELS: Record<string, string> = {
-  ramp: '⚡ Ramp',
-  draw: '🃏 Card Draw',
-  interaction: '🛡️ Interaction',
-  winConditions: '🏆 Win Conditions',
-  synergy: '✨ Synergy',
-  lands: '🏔️ Lands',
-  flex: '🔄 Flex',
-};
-
-const COLOR_SYMBOLS: Record<string, string> = {
-  W: '☀️', U: '💧', B: '💀', R: '🔥', G: '🌲',
-};
-
-const BRACKET_COLORS: Record<Bracket, string> = {
-  1: '#5a8a5a',  // muted green
-  2: '#4a7a9a',  // blue
-  3: '#9a8a3a',  // gold
-  4: '#9a5a2a',  // orange
-  5: '#8a2a2a',  // red/Unlimited
+  ramp: 'Ramp',
+  draw: 'Card Draw',
+  interaction: 'Interaction',
+  winConditions: 'Win Conditions',
+  synergy: 'Synergy',
+  lands: 'Lands',
+  flex: 'Flex',
 };
 
 export function DeckView({ result, onExplain, explaining, explanation }: DeckViewProps) {
@@ -41,7 +30,7 @@ export function DeckView({ result, onExplain, explaining, explanation }: DeckVie
   return (
     <div className="deck-view">
       <div className="deck-header">
-        <h2>🎖️ {deck.commander.name}</h2>
+        <h2>{deck.commander.name}</h2>
         <p className="deck-stats">
           {deck.totalCards} cards · Avg CMC: {analysis.averageCmc.toFixed(1)} ·{' '}
           <span title={TOP_PICKS_TOOLTIP}>Top picks: {analysis.topPicksCoveragePercent.toFixed(0)}%</span>
@@ -58,18 +47,14 @@ export function DeckView({ result, onExplain, explaining, explanation }: DeckVie
           </p>
         )}
         <div className="color-identity">
-          {Object.entries(analysis.colorDistribution).map(([color]) => (
-            <span key={color} className={`color-pip color-${color.toLowerCase()}`}>
-              {COLOR_SYMBOLS[color] ?? color}
-            </span>
-          ))}
+          <ColorPips colors={Object.keys(analysis.colorDistribution)} />
         </div>
       </div>
 
-      {/* Power Level Badge */}
-      <div className="power-level-badge" style={{ borderColor: BRACKET_COLORS[powerLevel.bracket] }}>
+      {/* Power Level Badge: its accent colour comes from data-bracket in styles.css. */}
+      <div className="power-level-badge" data-bracket={powerLevel.bracket}>
         <div className="power-level-header">
-          <span className="bracket-label" style={{ color: BRACKET_COLORS[powerLevel.bracket] }}>
+          <span className="bracket-label">
             Bracket {powerLevel.bracket} — {powerLevel.label}
           </span>
           <span className="power-score">{powerLevel.score}/10</span>
@@ -78,7 +63,7 @@ export function DeckView({ result, onExplain, explaining, explanation }: DeckVie
         <div className="power-signals">
           {powerLevel.signals.gameChangers.length > 0 && (
             <span className="signal-chip signal-red" title={powerLevel.signals.gameChangers.join(', ')}>
-              ⚡ {powerLevel.signals.gameChangers.length} Game Changer{powerLevel.signals.gameChangers.length > 1 ? 's' : ''}
+              {powerLevel.signals.gameChangers.length} Game Changer{powerLevel.signals.gameChangers.length > 1 ? 's' : ''}
             </span>
           )}
           {(powerLevel.signals.permanentFastMana?.length ?? 0) > 0 && (
@@ -98,12 +83,12 @@ export function DeckView({ result, onExplain, explaining, explanation }: DeckVie
           )}
           {powerLevel.signals.tutors.length > 0 && (
             <span className="signal-chip signal-orange" title={powerLevel.signals.tutors.join(', ')}>
-              🔍 {powerLevel.signals.tutors.length} cheap tutor{powerLevel.signals.tutors.length > 1 ? 's' : ''}
+              {powerLevel.signals.tutors.length} cheap tutor{powerLevel.signals.tutors.length > 1 ? 's' : ''}
             </span>
           )}
           {powerLevel.signals.twoCardComboCount > 0 && (
             <span className="signal-chip signal-red">
-              ♾️ {powerLevel.signals.twoCardComboCount} Combo{powerLevel.signals.twoCardComboCount > 1 ? 's' : ''}
+              {powerLevel.signals.twoCardComboCount} Combo{powerLevel.signals.twoCardComboCount > 1 ? 's' : ''}
             </span>
           )}
           {powerLevel.signals.avgCmc > 0 && (
@@ -177,11 +162,11 @@ export function DeckView({ result, onExplain, explaining, explanation }: DeckVie
           <div className="target-suggestions">
             {powerLevel.targetSuggestions && powerLevel.targetSuggestions.length > 0 ? (
               <>
-                <strong>💡 Suggestions to reach Bracket {powerLevel.targetBracket}:</strong>
+                <strong>Suggestions to reach Bracket {powerLevel.targetBracket}:</strong>
                 {powerLevel.targetSuggestions.map((swap, i) => (
                   <div key={i} className="swap-suggestion">
                     <div className="swap-remove">
-                      ✂️ <strong>{swap.remove}</strong>
+                      <strong>{swap.remove}</strong>
                       <span className="swap-reason"> — {swap.removeReason}</span>
                     </div>
                     {swap.alternatives.length > 0 && (
@@ -193,7 +178,7 @@ export function DeckView({ result, onExplain, explaining, explanation }: DeckVie
                             <em title={POPULARITY_TOOLTIP}>{popularityLabel(alt.popularity)}</em>
                             {alt.synergy != null && alt.synergy > 0.1 && (
                               <span className="swap-alt-synergy" title="How well it works with this commander">
-                                ⚡{Math.round(alt.synergy * 100)}%
+                                {Math.round(alt.synergy * 100)}% synergy
                               </span>
                             )}
                           </span>
@@ -205,7 +190,7 @@ export function DeckView({ result, onExplain, explaining, explanation }: DeckVie
               </>
             ) : (
               <p className="no-suggestions-hint">
-                💡 Bracket {powerLevel.targetBracket} targeted, but no specific swaps are needed —
+                Bracket {powerLevel.targetBracket} targeted, but no specific swaps are needed —
                 this deck reaches Bracket {powerLevel.bracket} on widely played cards alone, not through
                 Game Changers, tutors or combos. Consider replacing its strongest cards manually.
               </p>
@@ -243,7 +228,7 @@ export function DeckView({ result, onExplain, explaining, explanation }: DeckVie
 
       {gaps.missingCards.length > 0 && (
         <section className="gaps-section">
-          <h3>📋 Cards to Get ({gaps.missingCards.length})</h3>
+          <h3>Cards to Get ({gaps.missingCards.length})</h3>
           <ul>
             {gaps.missingCards.slice(0, 10).map(card => (
               <li key={card.name}>
@@ -269,7 +254,7 @@ export function DeckView({ result, onExplain, explaining, explanation }: DeckVie
           disabled={explaining}
           className="explain-btn"
         >
-          {explaining ? 'Analyzing...' : '🤖 Explain this deck (AI)'}
+          {explaining ? 'Analyzing...' : 'Explain this deck (AI)'}
         </button>
         {explanation && (
           <div className="explanation">
