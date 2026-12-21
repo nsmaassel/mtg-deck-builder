@@ -37,7 +37,7 @@ Scenario: Unowned indicator not shown in owned-only mode
 
   Scenario: Prefer-owned mode fills gaps with recommendations
     Given I have a 15-card collection
-    And I select "🃏 Prefer Owned — fill gaps with top recommendations" mode
+    And I select "Balanced — top recommendations, use your cards when possible" mode
     When I build a deck
     Then owned cards should appear in the deck
     And the remaining slots should be filled with the recommendations for the commander

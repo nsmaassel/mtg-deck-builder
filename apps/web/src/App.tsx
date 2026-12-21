@@ -66,7 +66,7 @@ function CommanderBuilder() {
 
       {error && (
         <div className="error-banner" role="alert">
-          ⚠️ {error}
+          {error}
         </div>
       )}
     </>

@@ -9,9 +9,9 @@ interface BuildFormProps {
 }
 
 const MODE_LABELS: Record<BuildMode, string> = {
-  'prefer-owned': '🃏 Balanced — top recommendations, use your cards when possible',
-  'owned-only': '🔒 Only My Cards — use strictly what you own (needs a collection)',
-  'budget': '💰 Budget — fill gaps with cheap picks under a price cap',
+  'prefer-owned': 'Balanced — top recommendations, use your cards when possible',
+  'owned-only': 'Only My Cards — use strictly what you own (needs a collection)',
+  'budget': 'Budget — fill gaps with cheap picks under a price cap',
 };
 
 const BRACKET_OPTIONS: Array<{ value: Bracket; label: string }> = [
@@ -202,7 +202,7 @@ export function BuildForm({ onResult, onError }: BuildFormProps) {
       </div>
 
       <button type="submit" disabled={building} className="build-btn">
-        {building ? 'Building deck...' : '⚔️ Build Deck'}
+        {building ? 'Building deck...' : 'Build Deck'}
       </button>
 
       <DataCredit />
