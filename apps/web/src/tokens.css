@@ -1,0 +1,57 @@
+/*
+ * Design tokens. styles.css and any new component read only these.
+ * Light is the default; dark follows the system setting.
+ * Naming: --surface* are backgrounds, --ink* is text, --line* are borders,
+ * and each status has a -bg / -line / -ink trio that passes AA together.
+ */
+:root {
+  --text-xs: 0.75rem; --text-sm: 0.875rem; --text-md: 1rem; --text-lg: 1.125rem;
+  --text-xl: 1.375rem; --text-2xl: 1.75rem; --text-3xl: 2.25rem;
+  --space-1: 0.25rem; --space-2: 0.5rem; --space-3: 0.75rem; --space-4: 1rem;
+  --space-5: 1.5rem; --space-6: 2rem; --space-8: 3rem;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --mana-W: #f3edd3; --mana-U: #a7cdee; --mana-B: #b3a6b2; --mana-R: #ef9f86; --mana-G: #95cfa1; --mana-C: #c9c2b8;
+}
+:root {
+  --font-body: 'Source Sans 3 Variable', system-ui, sans-serif;
+  --font-display: var(--font-body); --font-label: var(--font-body); --font-num: var(--font-body);
+  --heading-weight: 700; --heading-tracking: -0.01em; --brand-tracking: 0;
+  --label-case: uppercase; --label-tracking: 0.06em;
+  --radius-sm: 6px; --radius: 10px;
+  --bg: #f5f3ee; --surface: #ffffff; --surface-raised: #ffffff; --surface-sunken: #f2efe7; --surface-hover: #f0ece2;
+  --line: #e2ddd1; --line-soft: #ece8de; --line-strong: #cfc8b8;
+  --field: #ffffff; --field-line: #8f8878;
+  --ink: #1d2233; --ink-soft: #4b5164; --ink-faint: #626879; --heading: #141a2e;
+  --brand: #141a2e; --brand-mark: linear-gradient(135deg, #e0b843, #a87f14);
+  --accent: #d4a92c; --accent-hover: #c49a1f; --accent-ink: #1d1604; --accent-text: #8a6508; --accent-soft: #f3e3b0;
+  --link: #2456a6; --link-hover: #173d7a; --focus: #2c63c4;
+  --selected: #1d2a4d; --selected-ink: #ffffff;
+  --good-bg: #e6f4ea; --good-line: #b7dcc2; --good-ink: #1d6b39;
+  --warn-bg: #fbf1d9; --warn-line: #ead296; --warn-ink: #855a00;
+  --bad-bg: #fbe9e6; --bad-line: #efc0b7; --bad-ink: #a6301d;
+  --info-bg: #e8effb; --info-line: #c2d3f0; --info-ink: #24508f;
+  --wc-common: #6e7480; --wc-uncommon: #3f7aa6; --wc-rare: #b08300; --wc-mythic: #d0561a; --gem-edge: rgba(0,0,0,.15);
+  --mana-edge: rgba(0,0,0,.18);
+  --meter-track: #e7e2d6; --meter-fill: linear-gradient(90deg, #3d9a60, #5fbf80);
+  --bracket-1: #3d8b55; --bracket-2: #3f78b0; --bracket-3: #c2951d; --bracket-4: #d0702a; --bracket-5: #c0392b;
+  --shadow: 0 1px 2px rgba(20,26,46,.05), 0 4px 16px rgba(20,26,46,.04); --shadow-pop: 0 8px 24px rgba(20,26,46,.14);
+}
+@media (prefers-color-scheme: dark) { :root {
+  --bg: #11151f; --surface: #181e2d; --surface-raised: #1f2639; --surface-sunken: #141927; --surface-hover: #222a3f;
+  --line: #2a3247; --line-soft: #222a3d; --line-strong: #3b4560;
+  --field: #121726; --field-line: #5f6a86;
+  --ink: #e9e6dd; --ink-soft: #aeb2bf; --ink-faint: #8a90a0; --heading: #f6f1e3;
+  --brand: #f6f1e3; --brand-mark: linear-gradient(135deg, #f0cd5e, #b98d1c);
+  --accent: #d8b245; --accent-hover: #e8c45c; --accent-ink: #1a1405; --accent-text: #e3c160; --accent-soft: #4a3d14;
+  --link: #94bdf7; --link-hover: #bcd5fb; --focus: #94bdf7;
+  --selected: #e9e6dd; --selected-ink: #141927;
+  --good-bg: #16302a; --good-line: #2b5446; --good-ink: #86d6a2;
+  --warn-bg: #30280f; --warn-line: #5c4b1b; --warn-ink: #eac76a;
+  --bad-bg: #351a1d; --bad-line: #6a2f33; --bad-ink: #f4a093;
+  --info-bg: #182540; --info-line: #2f4672; --info-ink: #a7c4f2;
+  --wc-common: #cfd3da; --wc-uncommon: #8fb4cf; --wc-rare: #e0b84a; --wc-mythic: #ee7b3a; --gem-edge: transparent;
+  --mana-edge: transparent;
+  --meter-track: #0f1422; --meter-fill: linear-gradient(90deg, #4fa872, #8fdcab);
+  --bracket-1: #6cc08a; --bracket-2: #6fa6e0; --bracket-3: #e0b84a; --bracket-4: #ee9450; --bracket-5: #f07a6a;
+  --shadow: none; --shadow-pop: 0 10px 30px rgba(0,0,0,.45);
+} }

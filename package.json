@@ -48,6 +48,7 @@
     "vitest": "^4.0.18"
   },
   "dependencies": {
+    "@fontsource-variable/source-sans-3": "5.3.2",
     "@google/adk": "2.4.0",
     "@nx/vite": "^22.5.4",
     "@testing-library/jest-dom": "^6.9.1",
