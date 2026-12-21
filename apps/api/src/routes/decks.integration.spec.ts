@@ -307,6 +307,45 @@ describe('POST /api/decks/build-from-commander', () => {
     expect(body.error).toMatch(/Invalid collection/i);
   });
 
+  describe('with a collection saved by the deck advisor (cards keyed by oracle id)', () => {
+    const saved = (...names: string[]) => ({
+      cards: Object.fromEntries(names.map(name => [index.byName(name)!.oracleId, 1])),
+    });
+
+    it('marks the saved cards as owned', async () => {
+      const res = await build({ collection: saved('Sol Ring', 'Goblin Chieftain'), commanderName: COMMANDER_NAME });
+
+      expect(res.statusCode).toBe(200);
+      const cards = Object.values(res.json<BuildBody>().deck.slots).flat();
+      expect(cards.find(card => card.name === 'Sol Ring')?.ownedInCollection).toBe(true);
+      expect(cards.find(card => card.name === 'Goblin Chieftain')?.ownedInCollection).toBe(true);
+    });
+
+    it('skips ids the card index does not know, and builds owned-only from the rest', async () => {
+      const collection = saved('Sol Ring', 'Arcane Signet', 'Goblin Chieftain', 'Lightning Bolt');
+      collection.cards['not-an-oracle-id'] = 4;
+      const res = await build({ collection, commanderName: COMMANDER_NAME, options: { mode: 'owned-only' } });
+
+      expect(res.statusCode).toBe(200);
+      const cards = Object.values(res.json<BuildBody>().deck.slots).flat();
+      expect(cards.filter(card => !card.ownedInCollection && card.type_line !== 'Basic Land')).toEqual([]);
+    });
+
+    it('accepts a saved collection as large as the deck advisor does (over a megabyte of JSON)', async () => {
+      const collection = saved('Sol Ring');
+      for (let i = 0; i < 30_000; i++) collection.cards[`00000000-0000-0000-0000-${String(i).padStart(12, '0')}`] = 1;
+      const res = await build({ collection, commanderName: COMMANDER_NAME });
+
+      expect(res.statusCode).toBe(200);
+    });
+
+    it('refuses owned-only when the saved collection holds nothing it knows', async () => {
+      const res = await build({ collection: { cards: { 'not-an-oracle-id': 4 } }, commanderName: COMMANDER_NAME, options: { mode: 'owned-only' } });
+
+      expect(res.statusCode).toBe(400);
+    });
+  });
+
   it('returns 404 when the commander is in neither the card index nor Scryfall', async () => {
     const res = await build({ collectionText: SAMPLE_COLLECTION, commanderName: 'Totally Fake Commander' });
 

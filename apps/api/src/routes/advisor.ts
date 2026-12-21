@@ -17,6 +17,7 @@ import {
   parseFormat,
   sampleCollection,
 } from '@mtg/deck-advisor';
+import { explainDeckCallsModel } from '@mtg/ai-advisor';
 import type { AdvisorData, Collection, DeckLine, SampleProfile, Wildcards } from '@mtg/deck-advisor';
 import type { MetaArchetype, TournamentDeck } from '@mtg/meta-decks/types';
 import type { ChatBudget } from '../chat-budget';
@@ -126,10 +127,13 @@ export async function advisorRoutes(app: FastifyInstance, options: AdvisorRouteO
   const chatBudget = options.chatBudget ?? null;
 
   app.get('/api/advisor/status', async () => {
-    if (!data) return { ready: false, formats: [], meta: [], agent: { available: false } };
+    // Without a model key the explanation is a fixed paragraph, so the page does not offer it.
+    const explain = { available: explainDeckCallsModel() };
+    if (!data) return { ready: false, formats: [], meta: [], agent: { available: false }, explain };
     return {
       ready: true,
       agent: chat ? { available: true, model: chat.modelName } : { available: false },
+      explain,
       cards: { count: data.index.size, builtAt: data.index.builtAt, sourceUpdatedAt: data.index.cardsUpdatedAt },
       combos: data.combos ? { count: data.combos.size, sourceUpdatedAt: data.combos.source.timestamp } : undefined,
       formats: FORMATS.map(key => ({ key, label: FORMAT_RULES[key].label, onArena: FORMAT_RULES[key].onArena })),

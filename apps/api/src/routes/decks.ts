@@ -1,6 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import type { CardIndex, IndexedCard } from '@mtg/card-index';
-import { parseArenaCollection } from '@mtg/collection';
+import { normalizeName, parseArenaCollection } from '@mtg/collection';
+import type { CollectionMap } from '@mtg/collection';
 import { canBeCommander, profileCommander } from '@mtg/commander-recs';
 import { getCardByName, ScryfallNotFoundError } from '@mtg/scryfall';
 import { buildDeck, buildDeckForBracket, candidatesFor, comboLines } from '@mtg/deck-builder';
@@ -24,6 +25,24 @@ async function findCommander(index: CardIndex, name: string): Promise<IndexedCar
     if (err instanceof ScryfallNotFoundError) return undefined;
     throw err;
   }
+}
+
+/** As many different cards as the deck advisor accepts in a saved collection. */
+const MAX_SAVED_COLLECTION_CARDS = 40_000;
+
+/**
+ * The collection the deck advisor keeps in the browser, keyed by oracle id, as the
+ * builder's name-keyed map. Ids the card index does not know are skipped.
+ */
+function savedCollection(index: CardIndex, cards: Record<string, number>): CollectionMap {
+  const collection: CollectionMap = new Map();
+  for (const [oracleId, quantity] of Object.entries(cards)) {
+    const card = quantity > 0 ? index.get(oracleId) : undefined;
+    if (!card) continue;
+    const normalizedName = normalizeName(card.name);
+    collection.set(normalizedName, { name: card.name, normalizedName, quantity });
+  }
+  return collection;
 }
 
 /** A Commander deck is 100 cards; the room above that is for a list still being cut. */
@@ -66,6 +85,8 @@ export async function deckRoutes(app: FastifyInstance, { index, combos, chatBudg
   app.post<{
     Body: {
       collectionText?: string;
+      /** The deck advisor's saved collection; used when no collection text is sent. */
+      collection?: { cards: Record<string, number> };
       commanderName: string;
       options?: {
         mode?: 'prefer-owned' | 'owned-only' | 'budget';
@@ -74,12 +95,25 @@ export async function deckRoutes(app: FastifyInstance, { index, combos, chatBudg
       };
     };
   }>('/api/decks/build-from-commander', {
+    // A saved collection is a few hundred kilobytes of JSON, as on the deck advisor's routes.
+    bodyLimit: 2 * 1024 * 1024,
     schema: {
       body: {
         type: 'object',
         required: ['commanderName'],
         properties: {
           collectionText: { type: 'string' },
+          collection: {
+            type: 'object',
+            required: ['cards'],
+            properties: {
+              cards: {
+                type: 'object',
+                additionalProperties: { type: 'integer', minimum: 0, maximum: 9999 },
+                maxProperties: MAX_SAVED_COLLECTION_CARDS,
+              },
+            },
+          },
           commanderName: { type: 'string' },
           options: {
             type: 'object',
@@ -94,7 +128,7 @@ export async function deckRoutes(app: FastifyInstance, { index, combos, chatBudg
     },
     handler: async (request, reply) => {
       if (!index) return unavailable(reply);
-      const { collectionText, commanderName, options } = request.body;
+      const { collectionText, collection: saved, commanderName, options } = request.body;
       const mode = options?.mode ?? 'prefer-owned';
       const budgetMaxPrice = options?.budgetMaxPrice ?? 5;
       const targetBracket = options?.targetBracket;
@@ -103,6 +137,7 @@ export async function deckRoutes(app: FastifyInstance, { index, combos, chatBudg
       const parseResult = collectionText?.trim()
         ? parseArenaCollection(collectionText)
         : parseArenaCollection('');
+      if (!collectionText?.trim() && saved) parseResult.collection = savedCollection(index, saved.cards);
 
       const nonBasicCount = Array.from(parseResult.collection.values())
         .filter(c => !['plains','island','swamp','mountain','forest','wastes',
@@ -125,7 +160,7 @@ export async function deckRoutes(app: FastifyInstance, { index, combos, chatBudg
       if (mode === 'owned-only' && nonBasicCount === 0) {
         return reply.status(400).send({
           error: 'Owned Only mode requires a collection',
-          message: 'To build strictly from your own cards, paste your MTG Arena collection export. Or select "I\'m new to Commander" with a different mode.',
+          message: 'To build strictly from your own cards, add your collection first. Or choose another build mode.',
         });
       }
 

@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { AdvisorChat } from '@mtg/advisor-agent';
 import { ScriptedLlm, callTool, lastToolResult, say } from '@mtg/advisor-agent/testing';
 import { TextModel } from '@mtg/deck-advisor';
@@ -67,6 +67,24 @@ describe('GET /api/advisor/status', () => {
     expect(body.cards.count).toBe(index.size);
     expect(body.meta.map(m => m.format)).toEqual(['standard']);
     expect(body.formats.map(f => f.key)).toContain('brawl');
+  });
+
+  it('says whether a deck explanation would be written by a model', async () => {
+    vi.stubEnv('GEMINI_API_KEY', '');
+    vi.stubEnv('GOOGLE_API_KEY', '');
+    vi.stubEnv('ANTHROPIC_API_KEY', '');
+    try {
+      const off = await app().inject({ method: 'GET', url: '/api/advisor/status' });
+      expect(JSON.parse(off.body).explain).toEqual({ available: false });
+      const bare = await buildApp().inject({ method: 'GET', url: '/api/advisor/status' });
+      expect(JSON.parse(bare.body).explain).toEqual({ available: false });
+
+      vi.stubEnv('ANTHROPIC_API_KEY', 'test-key');
+      const on = await app().inject({ method: 'GET', url: '/api/advisor/status' });
+      expect(JSON.parse(on.body).explain).toEqual({ available: true });
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   it('reports not ready, and other advisor routes answer 503, when the card index is not built', async () => {
