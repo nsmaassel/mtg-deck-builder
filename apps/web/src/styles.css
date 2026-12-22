@@ -59,12 +59,12 @@ textarea:hover, input[type="text"]:hover, input[type="number"]:hover, select:hov
 textarea { resize: vertical; }
 .commander-group { position: relative; }
 .suggestions {
-  position: absolute; top: 100%; left: 0; right: 0; background: var(--surface-raised);
+  /* No top offset: it opens at its place in the flow, right under the input, over the example chips. */
+  position: absolute; left: 0; right: 0; background: var(--surface-raised);
   border: 1px solid var(--line-strong); border-radius: 0 0 var(--radius-sm) var(--radius-sm); list-style: none; z-index: 10;
   box-shadow: var(--shadow-pop); overflow: hidden;
 }
-.suggestions li { padding: var(--space-2) var(--space-3); cursor: pointer; }
-.suggestions li:hover { background: var(--surface-hover); }
+.suggestions li { padding: 0; }
 
 .build-btn, .explain-btn, .back-btn {
   display: inline-flex; align-items: center; gap: var(--space-2);
@@ -531,7 +531,7 @@ textarea { resize: vertical; }
   .app { padding: var(--space-3); }
   .app-header { padding-top: var(--space-2); }
   .app-nav { width: 100%; }
-  .app-nav a { flex: 1; text-align: center; padding: var(--space-3) var(--space-2); }
+  .app-nav a { flex: 1 1 auto; text-align: center; white-space: nowrap; padding: var(--space-3) var(--space-2); }
   .deck-slots { grid-template-columns: minmax(0, 1fr); }
   /* The card and its reason get the full width; popularity and price sit underneath. */
   .gaps-section li { grid-template-columns: minmax(0, 1fr) auto; }
